@@ -19,7 +19,7 @@ The app takes these packages from this repository and pins one commit.
 
 ## Checks
 
-Dart 3.13.3, no Flutter needed.
+Dart 3.13.3 and bash 4 or newer; no Flutter needed.
 
 ```bash
 dart pub get
