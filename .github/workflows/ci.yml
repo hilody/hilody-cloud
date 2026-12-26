@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: 3.13.3
+
+      - name: Resolve
+        run: dart pub get --enforce-lockfile
+
+      - name: Static checks
+        run: tool/check static
+
+      # The JSON report keeps the name of every test that ran, so two runs can be compared.
+      - name: Tests
+        run: tool/check tests -- --file-reporter "json:$GITHUB_WORKSPACE/test-names-%p.json"
+
+      - name: Keep the test names
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-names-cloud
+          path: test-names-*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  # The one check to make required. `if: always()` and not `!cancelled()` on purpose:
+  # a skipped or cancelled job counts as passing for a required status check, so with
+  # always() a cancelled or skipped upstream job turns Gate red instead of silently green.
+  # Side effect, accepted: a run superseded by a newer push (cancel-in-progress) or
+  # cancelled by hand leaves a red Gate on that commit; the newest commit carries the
+  # real result. Do not "fix" this with `!cancelled()`.
+  gate:
+    name: Gate
+    needs: [check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job must have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needs results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != success ]; then
+              echo "::error::a required job did not succeed ($RESULTS)"
+              exit 1
+            fi
+          done

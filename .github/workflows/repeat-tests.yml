@@ -1,0 +1,48 @@
+name: Repeat tests
+
+# Flake proof: add the label `repeat-tests` to a PR. Runs every test 20 times
+# (4 runners, 5 rounds each).
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+# Adding some other label starts this workflow too (the job is skipped); it gets its own
+# group so it cannot cancel a repeat run in progress.
+concurrency:
+  group: repeat-tests-${{ github.event.pull_request.number }}-${{ github.event.action == 'labeled' && github.event.label.name != 'repeat-tests' && 'other' || 'main' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: Repeat (runner ${{ matrix.runner }})
+    if: contains(github.event.pull_request.labels.*.name, 'repeat-tests') && (github.event.action != 'labeled' || github.event.label.name == 'repeat-tests')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: 3.13.3
+
+      - name: Resolve
+        run: dart pub get --enforce-lockfile
+
+      # A red round does not stop the next one; the step fails at the end.
+      - name: Repeat
+        run: |
+          red=0
+          for round in 1 2 3 4 5; do
+            echo "::group::round $round"
+            tool/check tests || red=$((red + 1))
+            echo "::endgroup::"
+          done
+          echo "red rounds: $red of 5" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$red" -eq 0 ]

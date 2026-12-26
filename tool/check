@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# tool/check [static | tests [-- <dart test args>]]; without a part: both.
+# `%p` in a test argument becomes the name of the package.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# From `workspace:` in the root pubspec.yaml, so a new package cannot be forgotten here.
+mapfile -t packages < <(sed -n 's|^ *- packages/||p' pubspec.yaml)
+if ((${#packages[@]} == 0)); then
+  echo "no package found under workspace: in pubspec.yaml" >&2
+  exit 1
+fi
+
+static_checks() {
+  local p rc failed=0
+  # Also refuses an import that the package's own pubspec.yaml does not declare.
+  dart analyze --fatal-infos
+  for p in "${packages[@]}"; do
+    rc=0
+    git grep -nP "^(import|export) ['\"](dart:ui|package:(?!$p/|hilody_source_api/)(hilody|flutter))" -- "packages/$p/lib" || rc=$?
+    case $rc in
+      0) echo "packages/$p: a source may import only hilody_source_api" >&2; failed=1 ;;
+      1) ;; # no hit
+      *) exit 2 ;;
+    esac
+  done
+  # A real sleep makes a test slow or flaky: it needs a reason on its line or the line above.
+  git ls-files -z -- 'packages/*/test/*.dart' 'packages/*/lib/src/testing/*.dart' | xargs -0 awk '
+    FNR == 1 { marked = -1 }
+    /\/\/ reuse-ok: test-real-sleep: ./ { marked = FNR }
+    /^[ \t]*\/\// { next }
+    /(^|[^.A-Za-z0-9_])(Future(<[^>]*>)?\.delayed|sleep)\(|^[ \t]*\.delayed\(/ && !/Duration\.zero/ && (marked < 0 || FNR > marked + 1) {
+      print FILENAME ":" FNR ": real sleep without a reason"; bad = 1
+    }
+    END { exit bad }' || failed=1
+  return "$failed"
+}
+
+tests() {
+  local p failed=0
+  for p in "${packages[@]}"; do
+    (cd "packages/$p" && dart test "${@//%p/$p}") || failed=1
+  done
+  return "$failed"
+}
+
+case "${1:-}" in
+  "") static_checks; tests ;;
+  static) static_checks ;;
+  tests)
+    shift
+    [ "${1:-}" != -- ] || shift
+    tests "$@"
+    ;;
+  *) echo "usage: tool/check [static | tests [-- <dart test args>]]" >&2; exit 2 ;;
+esac
