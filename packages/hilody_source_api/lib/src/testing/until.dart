@@ -6,7 +6,6 @@ import 'dart:async';
 ///
 /// Not for a `testWidgets` body: use `until` with `tester:` of the app's
 /// `test/support/async_settle.dart`.
-// reuse-ok: test-settle-def: this is the toolkit definition
 Future<void> until(
   FutureOr<bool> Function() done, {
   Duration timeout = const Duration(seconds: 10),

@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_webdav/src/testing/server.dart';
 import 'package:hilody_webdav/src/webdav_caps_probe.dart';
+import 'package:test/test.dart';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
 

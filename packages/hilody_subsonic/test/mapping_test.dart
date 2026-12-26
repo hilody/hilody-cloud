@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_source_api/hilody_source_api.dart';
 import 'package:hilody_subsonic/src/browse/subsonic_library_browse.dart';
 import 'package:hilody_subsonic/src/subsonic_fingerprint.dart';
 import 'package:hilody_subsonic/src/subsonic_mapping.dart';
 import 'package:hilody_subsonic/src/subsonic_provider.dart';
 import 'package:hilody_subsonic/src/testing/server.dart';
+import 'package:test/test.dart';
 
 Map<String, dynamic> fixture(String server, String endpoint) {
   final data =

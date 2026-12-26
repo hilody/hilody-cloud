@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_source_api/hilody_source_api.dart';
 import 'package:hilody_subsonic/src/subsonic_client.dart';
 import 'package:hilody_subsonic/src/testing/server.dart';
 import 'package:logging/logging.dart';
+import 'package:test/test.dart';
 
 void main() {
   late Server s;

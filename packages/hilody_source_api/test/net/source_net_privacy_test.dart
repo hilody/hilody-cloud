@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_source_api/hilody_source_api.dart';
 import 'package:hilody_source_api/net.dart';
 import 'package:hilody_source_api/src/net/source_net_mapping.dart';
 import 'package:hilody_source_api/testing.dart';
 import 'package:logging/logging.dart';
+import 'package:test/test.dart';
 
 import 'support/result_helpers.dart';
 

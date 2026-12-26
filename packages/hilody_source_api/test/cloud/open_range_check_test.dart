@@ -1,8 +1,8 @@
 import 'dart:math' show min;
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_source_api/hilody_source_api.dart';
 import 'package:hilody_source_api/testing.dart';
+import 'package:test/test.dart';
 
 const _bytes = [1, 2, 3, 4, 5, 6, 7, 8];
 

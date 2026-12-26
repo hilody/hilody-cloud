@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_source_api/hilody_source_api.dart';
 import 'package:hilody_source_api/net.dart';
 import 'package:hilody_webdav/src/browse/webdav_folder_browse.dart';
@@ -9,6 +8,8 @@ import 'package:hilody_webdav/src/testing/server.dart';
 import 'package:hilody_webdav/src/webdav_client.dart';
 import 'package:hilody_webdav/src/webdav_provider.dart';
 import 'package:logging/logging.dart';
+import 'package:test/fake.dart';
+import 'package:test/test.dart';
 
 T _ok<T>(Result<T, SourceError> result) => result.fold(
   (v) => v,
