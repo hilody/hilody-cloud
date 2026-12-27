@@ -1526,6 +1526,22 @@ async fn a_bot_asks_for_the_hash_of_a_channel_before_its_first_request() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn requests_made_together_ask_for_a_hash_once() {
+    let server = Server::new();
+    server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
+    server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let chat = id(ChatKind::Channel, 1);
+    let (one, two, three) = tokio::join!(
+        client.file(chat, 2),
+        client.file(chat, 2),
+        client.file(chat, 2)
+    );
+    assert!(one.is_ok() && two.is_ok() && three.is_ok());
+    assert_eq!((server.count(CHANNELS), server.count(IN_CHANNEL)), (1, 3));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn only_a_refusal_of_the_channel_makes_it_gone_before_the_first_request() {
     let mut left = channel(1, true);
     left.left = true;

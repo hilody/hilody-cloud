@@ -138,8 +138,13 @@ impl Client {
     /// A new connection has no hash of a channel, and only `getChannels` is
     /// known to take zero: a bot asks it before any other request naming one.
     pub(super) async fn meet(&self, chat: ChatId) -> Result<(), Failure> {
-        let met = chat.kind != ChatKind::Channel || self.is_account() || self.hash(chat).is_some();
-        if !met && self.channels(&[chat]).await?.is_empty() {
+        if chat.kind != ChatKind::Channel || self.is_account() || self.hash(chat).is_some() {
+            return Ok(());
+        }
+        // shortcut: one lock for every channel, and a refusal is not kept, so
+        // each caller that waited asks again. Per chat if that costs waits.
+        let _one = self.meeting.lock().await;
+        if self.hash(chat).is_none() && self.channels(&[chat]).await?.is_empty() {
             return Err(Failure::of(FailureKind::NotFound));
         }
         Ok(())

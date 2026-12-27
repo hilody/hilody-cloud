@@ -71,6 +71,8 @@ pub struct Client {
     /// Held by the one call of an account sign-in that runs.
     signing: AsyncMutex<Option<Login>>,
     hashes: Mutex<HashMap<ChatId, i64>>,
+    /// Held by the one call that asks for a missing hash.
+    meeting: AsyncMutex<()>,
     /// Chats Telegram forbids on this platform, as seen on this connection.
     forbidden: Mutex<HashSet<ChatId>>,
     rules: OnceCell<convert::Rules>,
@@ -110,6 +112,7 @@ impl Client {
             left_open: AtomicBool::default(),
             signing: AsyncMutex::default(),
             hashes: Mutex::default(),
+            meeting: AsyncMutex::default(),
             forbidden: Mutex::default(),
             rules: OnceCell::new(),
             palette: OnceCell::new(),
