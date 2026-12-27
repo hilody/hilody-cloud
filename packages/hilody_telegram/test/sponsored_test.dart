@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
 import 'package:hilody_telegram/hilody_telegram.dart';
@@ -390,6 +391,10 @@ void channels() {
       expect(await read(1, 9), [2, 3]);
       final past = await provider.openSponsored(file, start: 3, cancel: cancel);
       expect(errorOf(past).kind, SourceErrorKind.protocol);
+
+      rig.telegram.cover = Uint8List.fromList([9]);
+      final still = await provider.sponsoredThumbnail(file, cancel: cancel);
+      expect(unwrap(still), [9]);
     });
 
     test('a complaint goes step by step', () async {
