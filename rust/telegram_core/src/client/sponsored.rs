@@ -1,6 +1,8 @@
 //! The sponsored messages of a channel, and the three reports Telegram's terms
 //! ask of an app that shows them.
 
+use std::collections::HashMap;
+
 use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
 
@@ -13,6 +15,33 @@ use super::{Client, Failure};
 use crate::chats::{Place, PlaceKind};
 use crate::error::TgError;
 use crate::sponsored::{sponsored, Ad, Media};
+
+/// Telegram leaves the colours below this number to the app.
+const FIRST_OF_PALETTE: i32 = 7;
+const RGB: i32 = 0xff_ff_ff;
+
+/// The light and the dark accent of each colour of Telegram's palette.
+pub(super) type Palette = HashMap<i32, (i32, i32)>;
+
+fn palette(found: tl::enums::help::PeerColors) -> Palette {
+    use tl::enums::help::{PeerColorOption, PeerColorSet, PeerColors};
+    let PeerColors::Colors(found) = found else {
+        return Palette::new();
+    };
+    let first = |set: Option<PeerColorSet>| match set? {
+        PeerColorSet::Set(set) => set.colors.first().map(|color| color & RGB),
+        _ => None,
+    };
+    found
+        .colors
+        .into_iter()
+        .filter_map(|PeerColorOption::Option(option)| {
+            let light = first(option.colors)?;
+            let dark = first(option.dark_colors).unwrap_or(light);
+            Some((option.color_id, (light, dark)))
+        })
+        .collect()
+}
 
 /// A link typed as plain text comes without a scheme.
 fn with_scheme(url: String) -> String {
@@ -73,14 +102,22 @@ fn ad(chat: ChatId, ad: Ad) -> TgSponsored {
         };
         Some(TgAdMedia { kind, file })
     };
+    let (color, accent, accent_dark) = match ad.color {
+        Some(tl::enums::PeerColor::Color(found)) => (found.color, None, None),
+        Some(tl::enums::PeerColor::Collectible(found)) => {
+            let light = found.accent_color & RGB;
+            let dark = found.dark_accent_color.map_or(light, |color| color & RGB);
+            (None, Some(light), Some(dark))
+        }
+        _ => (None, None, None),
+    };
     TgSponsored {
         links: links(&ad.message, &ad.entities),
         photo: ad.photo.as_ref().and_then(|p| convert::photo(chat, p)),
         media: ad.media.and_then(file),
-        color: ad.color.and_then(|color| match color {
-            tl::enums::PeerColor::Color(color) => color.color,
-            _ => None,
-        }),
+        color,
+        accent,
+        accent_dark,
         random_id: ad.random_id,
         url: ad.url,
         title: ad.title,
@@ -96,7 +133,7 @@ fn ad(chat: ChatId, ad: Ad) -> TgSponsored {
 impl Client {
     /// Empty where the channel has none.
     pub async fn sponsored(&self, chat: ChatId) -> Result<TgSponsoredPage, Failure> {
-        self.run(async {
+        let asked = self.run(async {
             if chat.kind != ChatKind::Channel {
                 return Ok(TgSponsoredPage::default());
             }
@@ -117,8 +154,40 @@ impl Client {
                 // Not in the layer of the network library yet.
                 first_after_posts: None,
             })
-        })
-        .await
+        });
+        let mut page = asked.await?;
+        // Outside the deadline of the call above: a palette that does not answer
+        // costs the colours, never the messages.
+        self.paint(&mut page.ads).await;
+        Ok(page)
+    }
+
+    /// The accents of the colours that have a number in the palette, which is
+    /// asked for once on a connection, whatever the answer.
+    async fn paint(&self, ads: &mut [TgSponsored]) {
+        let numbered = |ad: &TgSponsored| ad.color.filter(|color| *color >= FIRST_OF_PALETTE);
+        if !ads.iter().any(|ad| numbered(ad).is_some()) {
+            return;
+        }
+        let asked = self.palette.get_or_init(|| async {
+            let request = f::help::GetPeerColors { hash: 0 };
+            let within = self.config.limits.request;
+            match tokio::time::timeout(within, self.invoke(&request)).await {
+                Ok(Ok(found)) => palette(found),
+                _ => Palette::new(),
+            }
+        });
+        let found = tokio::select! {
+            biased;
+            () = self.until_closed() => return,
+            found = asked => found,
+        };
+        for ad in ads {
+            if let Some(&(light, dark)) = numbered(ad).and_then(|color| found.get(&color)) {
+                ad.accent = Some(light);
+                ad.accent_dark = Some(dark);
+            }
+        }
     }
 
     pub async fn sponsored_viewed(&self, random_id: &[u8]) -> Result<(), Failure> {

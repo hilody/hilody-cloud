@@ -140,6 +140,10 @@ final class FakeTelegram {
   final clicked = <({TgSponsored post, bool media, bool fullscreen})>[];
   final reported = <({TgSponsored post, List<int> option})>[];
 
+  /// The accents of each colour from 7 on. A connection asks for them once, as
+  /// `peerColors`, so that `failures` can refuse them.
+  final peerColors = <int, ({int light, int dark})>{};
+
   /// The answers to the next complaints, in order.
   final reportSteps = <TgReportStep>[];
 
@@ -840,8 +844,49 @@ final class FakeTelegramClient implements TelegramClient {
   Future<TgSponsoredPage> sponsored(TgChatId chat) async {
     await _asAccount('sponsored');
     _open(chat);
-    return _server.ads[chat] ?? const TgSponsoredPage();
+    final page = _server.ads[chat] ?? const TgSponsoredPage();
+    if (!page.ads.any((ad) => (ad.color ?? 0) >= 7)) return page;
+    final colors = await (_palette ??= _peerColors());
+    return TgSponsoredPage(
+      ads: [for (final ad in page.ads) _painted(ad, colors[ad.color])],
+      postsBetween: page.postsBetween,
+      firstAfterPosts: page.firstAfterPosts,
+    );
   }
+
+  Future<Map<int, ({int light, int dark})>>? _palette;
+
+  Future<Map<int, ({int light, int dark})>> _peerColors() async {
+    try {
+      await _call('peerColors');
+      return _server.peerColors;
+    } on TelegramFailure {
+      return const {};
+    }
+  }
+
+  static TgSponsored _painted(
+    TgSponsored ad,
+    ({int light, int dark})? accent,
+  ) => accent == null
+      ? ad
+      : TgSponsored(
+          randomId: ad.randomId,
+          url: ad.url,
+          title: ad.title,
+          message: ad.message,
+          buttonText: ad.buttonText,
+          links: ad.links,
+          photo: ad.photo,
+          media: ad.media,
+          color: ad.color,
+          accent: accent.light,
+          accentDark: accent.dark,
+          recommended: ad.recommended,
+          canReport: ad.canReport,
+          sponsorInfo: ad.sponsorInfo,
+          additionalInfo: ad.additionalInfo,
+        );
 
   @override
   Future<void> sponsoredViewed(TgSponsored post) async {

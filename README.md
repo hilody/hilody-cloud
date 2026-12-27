@@ -44,6 +44,9 @@ The app will connect through the Telegram API.
 - `SignInQr.left`: how long until the next link is asked for. No link is asked for
   while the app is hidden, paused or without a window; the client goes on when it
   shows again.
+- A sponsored message of one of the colours 0 to 6 has its number in `color`, for
+  the app to paint. Any other colour comes as `accent` and `accentDark`, 24 bit RGB;
+  both are null when Telegram did not tell.
 - `removeFolder`, of either source, and the adding of a chat to a bot change the
   list at once and write it to the keyring later. `saved()` writes it now and fails
   when the keyring refuses. Do not await it while holding the login of that account.
@@ -66,7 +69,9 @@ Any other method is refused before it reaches the network.
   also be registered, confirm a QR code and set a password.
 - The other exception is sponsored messages, which only an account gets. Telegram's
   terms ask an app that shows them to report them as seen, clicked or reported:
-  the account's list holds those three methods, and each is sent once.
+  the account's list holds those three methods, and each is sent once. It also
+  holds `help.getPeerColors`, which only reads the colours such a message names by
+  number.
 
 ### Where the session is kept
 

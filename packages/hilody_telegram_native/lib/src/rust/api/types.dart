@@ -575,6 +575,8 @@ class SponsoredDto {
   final FileDto? photo;
   final AdMediaDto? media;
   final int? color;
+  final int? accent;
+  final int? accentDark;
   final bool recommended;
   final bool canReport;
   final String? sponsorInfo;
@@ -590,6 +592,8 @@ class SponsoredDto {
     this.photo,
     this.media,
     this.color,
+    this.accent,
+    this.accentDark,
     required this.recommended,
     required this.canReport,
     this.sponsorInfo,
@@ -607,6 +611,8 @@ class SponsoredDto {
       photo.hashCode ^
       media.hashCode ^
       color.hashCode ^
+      accent.hashCode ^
+      accentDark.hashCode ^
       recommended.hashCode ^
       canReport.hashCode ^
       sponsorInfo.hashCode ^
@@ -626,6 +632,8 @@ class SponsoredDto {
           photo == other.photo &&
           media == other.media &&
           color == other.color &&
+          accent == other.accent &&
+          accentDark == other.accentDark &&
           recommended == other.recommended &&
           canReport == other.canReport &&
           sponsorInfo == other.sponsorInfo &&

@@ -48,6 +48,8 @@ const ACCOUNT: &[u32] = &[
     f::messages::GetMessages::CONSTRUCTOR_ID,
     f::channels::GetMessages::CONSTRUCTOR_ID,
     f::messages::GetSponsoredMessages::CONSTRUCTOR_ID,
+    // The colours a sponsored message names by number.
+    f::help::GetPeerColors::CONSTRUCTOR_ID,
     // The 100 messages of one chat up to an id: a search needs a filter or a query.
     f::messages::GetHistory::CONSTRUCTOR_ID,
     // The only writes: what Telegram's terms ask of an app that shows sponsored

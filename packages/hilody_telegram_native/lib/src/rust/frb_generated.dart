@@ -2176,8 +2176,8 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   SponsoredDto dco_decode_sponsored_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return SponsoredDto(
       randomId: dco_decode_list_prim_u_8_strict(arr[0]),
       url: dco_decode_String(arr[1]),
@@ -2188,10 +2188,12 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       photo: dco_decode_opt_box_autoadd_file_dto(arr[6]),
       media: dco_decode_opt_box_autoadd_ad_media_dto(arr[7]),
       color: dco_decode_opt_box_autoadd_i_32(arr[8]),
-      recommended: dco_decode_bool(arr[9]),
-      canReport: dco_decode_bool(arr[10]),
-      sponsorInfo: dco_decode_opt_String(arr[11]),
-      additionalInfo: dco_decode_opt_String(arr[12]),
+      accent: dco_decode_opt_box_autoadd_i_32(arr[9]),
+      accentDark: dco_decode_opt_box_autoadd_i_32(arr[10]),
+      recommended: dco_decode_bool(arr[11]),
+      canReport: dco_decode_bool(arr[12]),
+      sponsorInfo: dco_decode_opt_String(arr[13]),
+      additionalInfo: dco_decode_opt_String(arr[14]),
     );
   }
 
@@ -3094,6 +3096,8 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     var var_photo = sse_decode_opt_box_autoadd_file_dto(deserializer);
     var var_media = sse_decode_opt_box_autoadd_ad_media_dto(deserializer);
     var var_color = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_accent = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_accentDark = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_recommended = sse_decode_bool(deserializer);
     var var_canReport = sse_decode_bool(deserializer);
     var var_sponsorInfo = sse_decode_opt_String(deserializer);
@@ -3108,6 +3112,8 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       photo: var_photo,
       media: var_media,
       color: var_color,
+      accent: var_accent,
+      accentDark: var_accentDark,
       recommended: var_recommended,
       canReport: var_canReport,
       sponsorInfo: var_sponsorInfo,
@@ -3982,6 +3988,8 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     sse_encode_opt_box_autoadd_file_dto(self.photo, serializer);
     sse_encode_opt_box_autoadd_ad_media_dto(self.media, serializer);
     sse_encode_opt_box_autoadd_i_32(self.color, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.accent, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.accentDark, serializer);
     sse_encode_bool(self.recommended, serializer);
     sse_encode_bool(self.canReport, serializer);
     sse_encode_opt_String(self.sponsorInfo, serializer);
