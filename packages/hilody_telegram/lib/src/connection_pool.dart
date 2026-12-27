@@ -67,6 +67,13 @@ final class _Saved {
   Future<void> writes = Future.value();
 }
 
+/// What the scans of one sign-in learnt about chats, by id. It outlives a
+/// connection, not the app.
+final class ScanMemory {
+  /// Their mark could not be had the last time: asked alone.
+  final alone = <TgChatId>{};
+}
+
 /// One connection per account and sign-in, shared and counted. The key of a
 /// login is never on two connections: the next one opens only after the last
 /// has fully closed, and fails when that does not happen in [closeLimit].
@@ -96,6 +103,7 @@ final class ConnectionPool {
   /// Logins that changed here, until their account signs out: the keyring may
   /// not have taken them yet, or an opening may have read it before it did.
   final _logins = <_Key, _Saved>{};
+  final _memories = <_Key, ScanMemory>{};
 
   static _Key? _keyOf(CloudOpenRequest request) {
     final uid = request.accountUid;
@@ -169,7 +177,10 @@ final class ConnectionPool {
   }
 
   /// The account of [request] has signed out.
-  void forget(CloudOpenRequest request) => _logins.remove(_keyOf(request));
+  void forget(CloudOpenRequest request) {
+    _logins.remove(_keyOf(request));
+    _memories.remove(_keyOf(request));
+  }
 
   /// [future], or [late] after [closeLimit]. [future] must not fail.
   Future<T> _limited<T>(Future<T> future, T late) {
@@ -208,6 +219,10 @@ final class TelegramConnection {
   // shortcut: grows until the connection closes; bound it if a scan of a very
   // large library shows in memory.
   final files = <(TgChatId, int), TgFile>{};
+
+  late final ScanMemory memory = _key == null
+      ? ScanMemory()
+      : _pool._memories.putIfAbsent(_key, ScanMemory.new);
 
   TelegramLogin? _login;
 

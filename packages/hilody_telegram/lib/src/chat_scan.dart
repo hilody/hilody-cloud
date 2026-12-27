@@ -250,7 +250,9 @@ base mixin AccountScan
     }
   }
 
-  /// A batch one chat spoils is halved until the chat is alone.
+  /// A chat that failed the last time is asked alone, so that it does not have
+  /// the others halved again. A batch one chat spoils is halved until that chat
+  /// is alone.
   Future<void> _askMarks(
     TelegramConnection held,
     TgChatId chat,
@@ -260,9 +262,15 @@ base mixin AccountScan
       chat,
       ...held.account.library,
     }.where((c) => !unreadChat(held, c, null)).toSet().difference(_asked);
+    final memory = held.memory;
+    var alone = wanted.intersection(memory.alone);
+    // Most of them: more likely a fault that was not theirs, and has passed.
+    if (alone.length * 2 > wanted.length) alone = {};
+    final others = [...wanted.difference(alone)];
     final batches = [
-      for (var i = 0; i < wanted.length; i += _peers)
-        wanted.skip(i).take(_peers).toList(),
+      for (var i = 0; i < others.length; i += _peers)
+        others.sublist(i, min(i + _peers, others.length)),
+      for (final one in alone) [one],
     ];
     while (batches.isNotEmpty) {
       final batch = batches.removeLast();
@@ -274,11 +282,13 @@ base mixin AccountScan
               : 'm$value';
         }
         _asked.addAll(batch);
+        memory.alone.removeAll(batch);
       } on TelegramFailure catch (failure) {
         if (!ofChat(failure)) rethrow;
         if (batch.length == 1) {
           _spoiled[batch.single] = failure;
           _asked.add(batch.single);
+          memory.alone.add(batch.single);
         } else {
           final half = batch.length ~/ 2;
           batches.addAll([batch.sublist(0, half), batch.sublist(half)]);
