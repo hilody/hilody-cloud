@@ -157,6 +157,9 @@ final class _Folder {
   /// Where the log had been read to before this walk.
   int from = 1;
 
+  /// This run is asking for its messages by id.
+  bool byIds = false;
+
   /// The log left out songs without a word of their removal.
   bool get short => listed.length + node.removed < node.songs;
 
@@ -270,6 +273,8 @@ base mixin BotScan on TelegramProvider
     final cursors = <String, FolderCursor>{};
     final ended = <ScanNode>[];
     final walks = <Object, List<_Folder>>{};
+    // Asking by ids ran into the limit: no more listing in this pass.
+    var limited = false;
 
     Future<bool> retained(String key) async =>
         state is ScanBranchState && await state.retainPresentTree(key, 0);
@@ -360,6 +365,10 @@ base mixin BotScan on TelegramProvider
           }
         }
       } on TelegramFailure catch (failure) {
+        if (_limitedByIds(failure, folder)) {
+          limited = true;
+          break;
+        }
         if (!_ofChat(failure)) rethrow;
         node.state = 'bad';
         ended.add(folder.scanNode);
@@ -382,7 +391,9 @@ base mixin BotScan on TelegramProvider
       checkpoint(folder);
     }
 
-    for (final group in walks.values) {
+    // The folders whose walk ended in this run, well or not.
+    final walked = <_Folder>[];
+    for (final group in [if (!limited) ...walks.values]) {
       final chat = group.first.chat;
       try {
         // Not `yield*`: its errors would pass this `catch` by.
@@ -397,17 +408,20 @@ base mixin BotScan on TelegramProvider
           }
         }
       } on TelegramFailure catch (failure) {
+        // Kept as last saved: a later pass goes on from there.
+        if (_limitedByIds(failure, group.first)) break;
         if (!_ofChat(failure)) rethrow;
         for (final folder in group) {
           folder.gone = true;
         }
       }
+      walked.addAll(group);
     }
 
     // All at the end: the app applies them only once the whole listing is in.
     // Ended any earlier, a later failure would leave a walk that counts as done
     // and whose removed songs were never marked. Cut short, it is resumed.
-    for (final folder in walks.values.expand((group) => group)) {
+    for (final folder in walked) {
       final node = folder.node;
       final emptied = !folder.resumed && folder.listed.isEmpty && node.had;
       final good = !folder.gone && !folder.unanswered && !emptied;
@@ -435,6 +449,12 @@ base mixin BotScan on TelegramProvider
       completeScope: certified.isEmpty ? null : LibraryFolders(certified),
     );
   }
+
+  /// A walk by ids takes many passes under the limit: the pass ends well, so
+  /// that the chats it finished count and their tags are read. A limited read
+  /// of the log still fails it.
+  static bool _limitedByIds(TelegramFailure failure, _Folder folder) =>
+      folder.byIds && failure.kind == TelegramFailureKind.rateLimited;
 
   /// A failure that ends one chat and leaves the others: the bot no longer sees
   /// it, or an answer about it cannot be read.
@@ -489,6 +509,9 @@ base mixin BotScan on TelegramProvider
     }
     if (!sweep && !group.any((folder) => !folder.resumed && folder.short)) {
       return;
+    }
+    for (final folder in group) {
+      folder.byIds = true;
     }
 
     Future<TgIdPage> ask(List<int> ids) async {
@@ -593,11 +616,13 @@ base mixin BotScan on TelegramProvider
     while (node.top < newest - 1) {
       final ids = idsBelow(min(newest - 1, node.top + idBatch))
         ..removeWhere((id) => id <= node.top);
+      folder.byIds = true;
       final page = await _ask(
         held,
         cancel,
         (c) => c.messagesById(folder.chat, ids),
       );
+      folder.byIds = false;
       final entries = _take(held, [folder], page.files);
       node.top = ids.first;
       yield ScanBatch(entries: entries, nodes: [folder.scanNode]);
