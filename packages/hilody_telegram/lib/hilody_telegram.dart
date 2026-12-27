@@ -10,6 +10,7 @@ export 'src/folder_browse.dart'
 export 'src/connection_pool.dart' show TelegramSchedule;
 export 'src/post_link.dart' show TgPostLink;
 export 'src/sign_in.dart' show TelegramSignIn;
+export 'src/sponsored_rules.dart';
 export 'src/telegram_bot_source.dart';
 export 'src/telegram_client.dart';
 export 'src/telegram_kind.dart';
