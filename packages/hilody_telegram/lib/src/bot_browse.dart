@@ -18,6 +18,10 @@ const _maxAsks = 5;
 // scan has moved the known id.
 const _sweep = 200;
 
+/// What the chat behind a folder is: a broadcast channel, a supergroup, a
+/// basic group or a private chat.
+enum TelegramChatType { channel, supergroup, group, private }
+
 /// The opening of a bot account.
 final class TelegramBotProvider extends TelegramProvider
     with ChatScan<BotNode, BotFolder>, BotScan {
@@ -50,6 +54,27 @@ final class TelegramBotProvider extends TelegramProvider
         await abortable(cancel, held.saved());
       });
 
+  /// What each chat of the list is, by folder key; a chat the bot no longer
+  /// sees is left out. Asks Telegram no more than listing the folders does.
+  Future<Result<Map<String, TelegramChatType>, SourceError>> chatTypes({
+    required CancelToken cancel,
+  }) => TelegramProvider.result(() async {
+    final listed = await folders(cancel);
+    final held = await abortable(cancel, connection());
+    return {
+      for (final folder in listed)
+        if (parseFolderKey(folder.id) case (final chat, _)?)
+          folder.id: switch (chat.kind) {
+            TgChatKind.user => TelegramChatType.private,
+            TgChatKind.group => TelegramChatType.group,
+            TgChatKind.channel =>
+              held.supergroups.contains(chat)
+                  ? TelegramChatType.supergroup
+                  : TelegramChatType.channel,
+          },
+    };
+  });
+
   @override
   Future<Result<CloudFolderPage, SourceError>> browseFolders(
     String? folderId, {
@@ -62,8 +87,8 @@ final class TelegramBotProvider extends TelegramProvider
     ),
   );
 
-  /// The songs sent to the bot first, then the chats by name. A chat the bot no
-  /// longer sees has no name and is left out.
+  /// The songs sent to the bot first, then the chats in the order they were
+  /// added, which the stored list keeps. A chat the bot no longer sees has no name and is left out.
   Future<List<CloudFolder>> folders(CancelToken cancel) async {
     final held = await abortable(cancel, connection());
     final bot = held.bot;
@@ -82,6 +107,7 @@ final class TelegramBotProvider extends TelegramProvider
             c.channels({for (final (chat, _) in unnamed.values) chat}.toList()),
       );
       for (final chat in chats) {
+        if (chat.supergroup) held.supergroups.add(chat.id);
         final topics = {
           for (final MapEntry(:key, value: (id, topic)) in unnamed.entries)
             if (id == chat.id) topic: key,
@@ -105,15 +131,12 @@ final class TelegramBotProvider extends TelegramProvider
         }
       }
     }
-    final listed = [
+    return [
+      if (owner != null) CloudFolder(id: owner, name: _ownerName()),
       for (final key in bot.chats.keys)
         if (key != owner)
           if (held.names[key] case final name?)
             CloudFolder(id: key, name: name),
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return [
-      if (owner != null) CloudFolder(id: owner, name: _ownerName()),
-      ...listed,
     ];
   }
 

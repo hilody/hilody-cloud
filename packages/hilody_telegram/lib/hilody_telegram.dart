@@ -2,7 +2,8 @@
 /// [TelegramClient], so nothing here needs it.
 library;
 
-export 'src/bot_browse.dart' show TelegramBotBrowse, TelegramBotProvider;
+export 'src/bot_browse.dart'
+    show TelegramBotBrowse, TelegramBotProvider, TelegramChatType;
 export 'src/bot_links.dart';
 export 'src/bot_sign_in.dart';
 export 'src/folder_browse.dart'

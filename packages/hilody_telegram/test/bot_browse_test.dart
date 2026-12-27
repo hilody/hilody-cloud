@@ -664,6 +664,35 @@ void main() {
     });
   });
 
+  test('the chats are listed as added, each with what it is', () async {
+    const group = (kind: TgChatKind.channel, id: 9);
+    rig.telegram
+      ..join(channel, 'Zeta channel')
+      ..join(group, 'Alpha group', supergroup: true);
+    song(5);
+    song(5, chat: group);
+    await add('t.me/c/7/5');
+    await add('t.me/c/9/5');
+    Future<Map<String, TelegramChatType>> types() async => unwrap(
+      await (provider as TelegramBotProvider).chatTypes(cancel: cancel),
+    );
+    const listed = [('c7', 'Zeta channel'), ('c9', 'Alpha group')];
+    const kinds = {
+      'c7': TelegramChatType.channel,
+      'c9': TelegramChatType.supergroup,
+    };
+    expect(await root(), listed);
+    expect(await types(), kinds);
+
+    // A new connection learns them again from the one ask that names them.
+    await kept();
+    await Rig.close(provider);
+    await rig.time.pass(const Duration(seconds: 60));
+    provider = rig.open();
+    expect(await types(), kinds);
+    expect(await root(), listed);
+  });
+
   test('saved ends once the keyring has the list, and says if not', () async {
     song(5);
     await add('t.me/c/7/5');

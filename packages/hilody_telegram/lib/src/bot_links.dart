@@ -143,6 +143,7 @@ final class BotLinks {
     if (at.top != post.message) {
       return const ChannelRefused(ChannelRefusal.noSuchPost);
     }
+    if (chat.supergroup) connection.supergroups.add(chat.id);
     if (!chat.forum) {
       final key = folderKey(chat.id);
       connection.names[key] = chat.title;
