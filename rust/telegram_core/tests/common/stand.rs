@@ -52,6 +52,9 @@ impl Server {
                     let mut script = seen.lock().unwrap();
                     script.calls.push((dc, method));
                     script.sent.insert(method, body.to_vec());
+                    if refused_for_zero(method, body) {
+                        return Act::Answer(rpc_error("CHANNEL_INVALID").unwrap());
+                    }
                     let Some(queue) = script.answers.get_mut(&method) else {
                         // Asked before the first request of a datacenter.
                         if method == f::help::GetConfig::CONSTRUCTOR_ID {
@@ -144,6 +147,26 @@ impl Server {
         Login::new(&path, Env::Test, 1, HASH.into(), limits, dcs)
             .await
             .unwrap()
+    }
+}
+
+/// As measured on Telegram: of a channel named with a hash of zero, only
+/// `getChannels` for that one channel is answered.
+fn refused_for_zero(method: u32, body: &[u8]) -> bool {
+    // `inputChannel`: its constructor, the id, the hash.
+    let input = 0xf35a_ec28_u32.to_le_bytes();
+    let hashes: Vec<&[u8]> = body
+        .windows(20)
+        .filter(|w| w.starts_with(&input))
+        .map(|w| &w[12..])
+        .collect();
+    let zero = hashes.iter().any(|hash| *hash == [0; 8]);
+    match method {
+        f::channels::GetChannels::CONSTRUCTOR_ID => zero && hashes.len() > 1,
+        f::channels::GetFullChannel::CONSTRUCTOR_ID
+        | f::channels::GetMessages::CONSTRUCTOR_ID
+        | f::updates::GetChannelDifference::CONSTRUCTOR_ID => zero,
+        _ => false,
     }
 }
 

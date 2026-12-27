@@ -93,8 +93,10 @@ impl Client {
         .await
     }
 
-    /// Those of `chats` the bot still sees. One request, unless a channel it
-    /// left spoils the batch: then the batch is halved until that one is alone.
+    /// Those of `chats` the bot still sees. One request for those with a hash,
+    /// unless a channel it left spoils the batch: then the batch is halved until
+    /// that one is alone. The server refuses a batch with zeros for hashes, so
+    /// each channel without one is asked alone.
     pub async fn channels(&self, chats: &[ChatId]) -> Result<Vec<TgChat>, Failure> {
         self.run(async {
             let link = self.signed_in()?;
@@ -102,8 +104,13 @@ impl Client {
             for &chat in chats {
                 asked.push(self.channel(chat)?);
             }
-            let mut batches: VecDeque<Vec<bot::Channel>> =
-                asked.chunks(MOST).map(<[_]>::to_vec).collect();
+            let (hashed, unmet): (Vec<_>, Vec<_>) =
+                asked.into_iter().partition(|c| c.access_hash != 0);
+            let mut batches: VecDeque<Vec<bot::Channel>> = hashed
+                .chunks(MOST)
+                .chain(unmet.chunks(1))
+                .map(<[_]>::to_vec)
+                .collect();
             let mut seen = Vec::new();
             while let Some(mut batch) = batches.pop_front() {
                 let request = f::channels::GetChannels {
@@ -122,14 +129,16 @@ impl Client {
                     }
                     Err(error) => return Err(error.into()),
                 };
+                let from = seen.len();
                 seen.extend(found.iter().filter_map(|chat| match chat {
                     tl::enums::Chat::Channel(c) if !c.left => {
                         Some(convert::channel(&Rules::default(), c))
                     }
                     _ => None,
                 }));
+                // At once: a later request of this call may fail.
+                self.remember(seen[from..].iter().map(|chat| (chat.id, chat.access_hash)));
             }
-            self.remember(seen.iter().map(|chat| (chat.id, chat.access_hash)));
             Ok(seen)
         })
         .await

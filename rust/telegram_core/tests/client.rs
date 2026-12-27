@@ -817,10 +817,33 @@ async fn a_channel_that_was_left_does_not_spoil_the_others() {
     server.on(CHANNELS, seen(1));
     server.on(CHANNELS, rpc_error("CHANNEL_PRIVATE"));
     let (client, _) = opened(&server, Kind::Bot).await;
-    let asked = [id(ChatKind::Channel, 1), id(ChatKind::Channel, 2)];
+    let asked = [known(&client, 1), known(&client, 2)];
     let chats = client.channels(&asked).await.unwrap();
     assert_eq!(chats.iter().map(|c| c.id.id).collect::<Vec<_>>(), [1]);
     assert_eq!(server.count(CHANNELS), 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn channels_without_a_hash_are_asked_one_by_one() {
+    let server = Server::new();
+    for n in [1, 2, 3] {
+        server.on(CHANNELS, chats_of(vec![channel(n, true).into()]));
+    }
+    server.on(CHANNELS, rpc_error("FLOOD_WAIT_9"));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let asked = [1, 2, 3, 4].map(|n| id(ChatKind::Channel, n));
+    let failed = client.channels(&asked).await;
+    assert_eq!(kind(failed), Some(FailureKind::RateLimited));
+    assert_eq!(server.count(CHANNELS), 4);
+    // Those answered before the failure are not asked alone again.
+    let chats = client.channels(&asked[..3]).await;
+    assert_eq!(kind(chats), Some(FailureKind::RateLimited));
+    assert_eq!(server.count(CHANNELS), 5);
+    // One request for the three: the last answer of the script.
+    let sent = server.sent(CHANNELS);
+    for hash in [10i64, 20, 30] {
+        assert!(sent.windows(8).any(|w| w == hash.to_le_bytes()));
+    }
 }
 
 fn sponsored() -> Option<Vec<u8>> {
