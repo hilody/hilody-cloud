@@ -149,6 +149,7 @@ abstract base class TelegramProvider
       cancel,
       (client) => client.me(),
     );
+    held.self = user;
     return ConnectionResult(
       auth: held.auth,
       account: '${user.id}',
