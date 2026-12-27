@@ -42,7 +42,8 @@ abstract interface class TelegramClient {
   Future<Uint8List> part(TgFile file, int offset, int limit);
   Future<Uint8List?> thumbnail(TgFile file);
 
-  // Reading as a bot. A private channel is asked with access hash 0.
+  // Reading as a bot. It needs no [remember]: the client asks for the hash of a
+  // channel it does not know before the first request about it.
 
   /// The channel or supergroup of [link], which the bot must belong to. Fails as
   /// `notMember` (also for a public channel it could read), `basicGroup`,
