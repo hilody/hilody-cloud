@@ -531,8 +531,12 @@ mod tests {
                 *self.1.lock().unwrap() = Some(self.0.strong_count());
             }
         }
-        let path = std::env::temp_dir().join(format!("telegram-core-lock-{}", std::process::id()));
-        let lock = Arc::new(SessionLock::acquire(&path).unwrap());
+        // A folder of its own: the shared one is open to everyone, and the lock refuses that.
+        let dir = std::env::temp_dir().join(format!("telegram-core-lock-{}", std::process::id()));
+        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+            .create(&dir)
+            .unwrap();
+        let lock = Arc::new(SessionLock::acquire(&dir.join("session.json")).unwrap());
         let woken = Arc::new(Woken(Arc::downgrade(&lock), Mutex::default()));
         let (open, mut closed) = mpsc::channel(1);
         let alive = Alive {
@@ -544,7 +548,7 @@ mod tests {
             .poll_recv(&mut Context::from_waker(&waker))
             .is_pending());
         drop(alive);
-        let _ = std::fs::remove_file(path.with_extension("lock"));
+        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(
             *woken.1.lock().unwrap(),
             Some(0),

@@ -73,7 +73,7 @@ jobs:
       # No test calls Telegram: each one talks to a stand-in on 127.0.0.1 or
       # stops before the network. Keep it so; a test that must is `#[ignore]`.
       - name: Tests
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
       - name: Licences, advisories and sources
         run: cargo deny --locked check
