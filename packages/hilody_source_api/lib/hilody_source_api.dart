@@ -1,4 +1,4 @@
-/// The pure door of the package: it exports no `dart:io` type, so `domain/` may
+/// The pure door of this package: it exports no `dart:io` type, so `domain/` may
 /// import it. It does load `dart:io`, through `cloud_source.dart`; `net.dart`
 /// is the door of the HTTP client.
 library;
