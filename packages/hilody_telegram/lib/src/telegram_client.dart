@@ -101,6 +101,23 @@ abstract interface class TelegramClient {
   /// The documents among the newest 100 messages of [chat] up to [message].
   Future<List<TgFile>> filesBefore(TgChatId chat, int message);
 
+  // Sponsored messages, of an account only.
+
+  /// `messages.getSponsoredMessages` of a channel; empty where it has none.
+  Future<TgSponsoredPage> sponsored(TgChatId chat);
+  Future<void> sponsoredViewed(TgSponsored post);
+
+  /// [media]: the media was tapped. [fullscreen]: in the full screen video.
+  Future<void> sponsoredClicked(
+    TgSponsored post, {
+    bool media = false,
+    bool fullscreen = false,
+  });
+
+  /// An empty [option] starts; a [TgReportChoose] names the ones that follow.
+  /// `AD_EXPIRED` and `PREMIUM_ACCOUNT_REQUIRED` are steps, not failures.
+  Future<TgReportStep> reportSponsored(TgSponsored post, List<int> option);
+
   /// Completes once the connection is fully closed; pending calls fail as
   /// `closed`. No call follows. When it throws, the key counts as still in use
   /// and it is called again.
@@ -202,12 +219,16 @@ final class TgChat {
     this.forum = false,
     this.accessHash = 0,
     this.restriction,
+    this.supergroup = false,
   });
   final TgChatId id;
   final String title;
 
   /// A group with topics.
   final bool forum;
+
+  /// Of [TgChatKind.channel]: a group, not a broadcast channel.
+  final bool supergroup;
 
   /// What an account opens a channel or supergroup with.
   final int accessHash;
@@ -360,6 +381,118 @@ final class TgFile {
 
   /// The forum topic; 1 is the general one, and every chat without topics.
   final int topic;
+}
+
+/// A link inside the text of a sponsored message: [offset] and [length] count
+/// UTF-16 units, as a Dart string does.
+final class TgTextLink {
+  const TgTextLink(this.offset, this.length, this.url);
+  final int offset;
+  final int length;
+  final String url;
+}
+
+/// Only [video] has sound.
+enum TgAdMediaKind { photo, silentVideo, video }
+
+/// The media of a sponsored message. [file] is a handle the client reads by
+/// [TelegramClient.part] and [TelegramClient.thumbnail].
+final class TgAdMedia {
+  const TgAdMedia(this.kind, this.file);
+  final TgAdMediaKind kind;
+  final TgFile file;
+}
+
+/// One sponsored message.
+final class TgSponsored {
+  const TgSponsored({
+    required this.randomId,
+    required this.url,
+    required this.title,
+    required this.message,
+    required this.buttonText,
+    this.links = const [],
+    this.photo,
+    this.media,
+    this.color,
+    this.recommended = false,
+    this.canReport = false,
+    this.sponsorInfo,
+    this.additionalInfo,
+  });
+
+  /// Names the message when a view, a click or a complaint is reported.
+  final List<int> randomId;
+  final String url;
+  final String title;
+  final String message;
+  final String buttonText;
+  final List<TgTextLink> links;
+
+  /// The small picture, read by [TelegramClient.part].
+  final TgFile? photo;
+  final TgAdMedia? media;
+
+  /// The number of the accent colour in Telegram's palette.
+  final int? color;
+
+  /// Labelled "recommended" rather than "sponsored".
+  final bool recommended;
+  final bool canReport;
+  final String? sponsorInfo;
+  final String? additionalInfo;
+}
+
+/// The sponsored messages of one channel.
+final class TgSponsoredPage {
+  const TgSponsoredPage({
+    this.ads = const [],
+    this.postsBetween,
+    this.firstAfterPosts,
+  });
+  final List<TgSponsored> ads;
+
+  /// Posts between two of them; without it only the first is shown.
+  final int? postsBetween;
+
+  /// Posts above the first one. Null until the client reads a layer with it.
+  final int? firstAfterPosts;
+}
+
+/// What a complaint about a sponsored message was answered with.
+sealed class TgReportStep {
+  const TgReportStep();
+}
+
+final class TgReportOption {
+  const TgReportOption(this.text, this.option);
+  final String text;
+  final List<int> option;
+}
+
+/// Ask the user to pick one, under [title]; both are Telegram's words.
+final class TgReportChoose extends TgReportStep {
+  const TgReportChoose(this.title, this.options);
+  final String title;
+  final List<TgReportOption> options;
+}
+
+enum TgReportOutcome {
+  reported,
+
+  /// Sponsored messages are hidden for the account, in every chat.
+  adsHidden,
+
+  /// Too old, or not found: it cannot be reported any more.
+  expired,
+
+  /// Hiding sponsored messages takes Telegram Premium.
+  needsPremium,
+}
+
+final class TgReportDone extends TgReportStep {
+  const TgReportDone(this.outcome);
+  final TgReportOutcome outcome;
 }
 
 enum TelegramFailureKind {

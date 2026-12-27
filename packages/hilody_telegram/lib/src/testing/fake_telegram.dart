@@ -120,6 +120,7 @@ final class FakeTelegram {
     TgChatId chat,
     String title, {
     bool forum = false,
+    bool supergroup = false,
     String? restriction,
   }) => chats[chat] = TgChat(
     id: chat,
@@ -127,7 +128,17 @@ final class FakeTelegram {
     forum: forum,
     accessHash: chat.kind == TgChatKind.channel ? 1000 + chat.id : 0,
     restriction: restriction,
+    supergroup: supergroup,
   );
+
+  // Sponsored messages.
+  final ads = <TgChatId, TgSponsoredPage>{};
+  final viewed = <TgSponsored>[];
+  final clicked = <({TgSponsored post, bool media, bool fullscreen})>[];
+  final reported = <({TgSponsored post, List<int> option})>[];
+
+  /// The answers to the next complaints, in order.
+  final reportSteps = <TgReportStep>[];
 
   // What an account sees.
 
@@ -814,6 +825,39 @@ final class FakeTelegramClient implements TelegramClient {
   Future<Uint8List?> thumbnail(TgFile file) async {
     await _call('thumbnail');
     return _server.cover;
+  }
+
+  @override
+  Future<TgSponsoredPage> sponsored(TgChatId chat) async {
+    await _asAccount('sponsored');
+    _open(chat);
+    return _server.ads[chat] ?? const TgSponsoredPage();
+  }
+
+  @override
+  Future<void> sponsoredViewed(TgSponsored post) async {
+    await _asAccount('sponsoredViewed');
+    _server.viewed.add(post);
+  }
+
+  @override
+  Future<void> sponsoredClicked(
+    TgSponsored post, {
+    bool media = false,
+    bool fullscreen = false,
+  }) async {
+    await _asAccount('sponsoredClicked');
+    _server.clicked.add((post: post, media: media, fullscreen: fullscreen));
+  }
+
+  @override
+  Future<TgReportStep> reportSponsored(
+    TgSponsored post,
+    List<int> option,
+  ) async {
+    await _asAccount('reportSponsored');
+    _server.reported.add((post: post, option: option));
+    return _server.reportSteps.removeAt(0);
   }
 
   @override
