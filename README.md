@@ -8,16 +8,16 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_source_api` | Contracts of a remote source (browse, scan, sign-in, streams) and the network client they share. |
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
-| `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning and playing over a test double, see [Telegram](#telegram). |
+| `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning, playing and the rules of sponsored messages over a test double, see [Telegram](#telegram). |
 | `hilody_telegram_native` | Will build the Telegram connection library. Builds nothing yet. |
 
 ## Telegram
 
 **Not in the app yet.** Here are the connection library (`rust/telegram_core`), a
 command line program that tries it out (`rust/tg_probe`) and the start of the Dart
-side: `hilody_telegram` signs in, plays a song of a message, and browses and scans
-the chats of a bot or an account, all over a `TelegramClient` that only the test
-double implements. `hilody_telegram_native` is empty. No released Hilody can sign
+side: `hilody_telegram` signs in, plays a song of a message, browses and scans the
+chats of a bot or an account, and holds the rules of the sponsored messages of a
+channel, all over a `TelegramClient` that only the test double implements. `hilody_telegram_native` is empty. No released Hilody can sign
 in to Telegram.
 
 ### What the two sources will do
@@ -42,8 +42,9 @@ Any other method is refused before it reaches the network.
   Signing in and out does add and remove a session on the account.
 - The one exception is for Telegram's test servers, whose throwaway accounts may
   also be registered, confirm a QR code and set a password.
-- Sponsored messages are only fetched today. Showing them will add the three methods
-  that report them as seen, clicked or reported.
+- The library only fetches sponsored messages today. Showing them will add the three
+  methods that report them as seen, clicked or reported; the Dart side already calls
+  them through `TelegramClient`.
 
 ### Where the session is kept
 
