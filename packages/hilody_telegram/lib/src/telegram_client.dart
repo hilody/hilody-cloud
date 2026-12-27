@@ -68,6 +68,33 @@ abstract interface class TelegramClient {
   /// The titles of the forum topics the server still knows.
   Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics);
 
+  // Reading as an account. A channel or supergroup is asked with the access
+  // hash the client learnt from [chats] or [remember]; without it the call fails
+  // as `chatUnknown`. A chat Telegram forbids on this platform fails as
+  // `notFound`, and its messages and files are marked `restricted` with the
+  // reasons the account ignores left out.
+
+  /// One page of the chats of the account. Private chats may be among them.
+  Future<TgChatPage> chats({String? token});
+
+  /// The access hashes kept from an earlier connection.
+  void remember(Map<TgChatId, int> hashes);
+
+  /// The `pts` of at most 100 channels and supergroups: one request. A chat
+  /// without a dialog is left out; a fault of one chat fails the whole call.
+  Future<Map<TgChatId, int>> marks(List<TgChatId> channels);
+
+  /// One `messages.search`, newest first, of the messages older than [before].
+  Future<TgFilterPage> files(
+    TgChatId chat,
+    TgFilter filter, {
+    int? before,
+    int limit = 100,
+  });
+
+  /// The documents among the newest 100 messages of [chat] up to [message].
+  Future<List<TgFile>> filesBefore(TgChatId chat, int message);
+
   /// Completes once the connection is fully closed; pending calls fail as
   /// `closed`. No call follows. When it throws, the key counts as still in use
   /// and it is called again.
@@ -163,12 +190,58 @@ enum TgChatKind { user, group, channel }
 typedef TgChatId = ({TgChatKind kind, int id});
 
 final class TgChat {
-  const TgChat({required this.id, required this.title, this.forum = false});
+  const TgChat({
+    required this.id,
+    required this.title,
+    this.forum = false,
+    this.accessHash = 0,
+    this.restriction,
+  });
   final TgChatId id;
   final String title;
 
   /// A group with topics.
   final bool forum;
+
+  /// What an account opens a channel or supergroup with.
+  final int accessHash;
+
+  /// What Telegram says of a chat it forbids on this platform, else null.
+  final String? restriction;
+}
+
+final class TgChatPage {
+  const TgChatPage(this.chats, {this.next});
+  final List<TgChat> chats;
+
+  /// Null on the last page.
+  final String? next;
+}
+
+/// The two searches that hold songs. A message is in one of them only.
+enum TgFilter { music, document }
+
+final class TgFilterPage {
+  const TgFilterPage({
+    required this.ids,
+    required this.files,
+    required this.count,
+    this.inexact = false,
+    this.empty = false,
+  });
+
+  /// Every message of the page, a song or not. Only an empty page is the end.
+  final List<int> ids;
+  final List<TgFile> files;
+
+  /// The messages the filter holds in the whole chat.
+  final int count;
+
+  /// [count] is a guess.
+  final bool inexact;
+
+  /// A `messageEmpty` is among [ids].
+  final bool empty;
 }
 
 /// A place in a change log.
@@ -292,6 +365,9 @@ enum TelegramFailureKind {
 
   /// The chat cannot be seen.
   notFound,
+
+  /// The access hash of the chat is missing or old: read the chat list again.
+  chatUnknown,
 
   // Adding a channel to a bot.
   notMember,
