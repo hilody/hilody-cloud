@@ -44,8 +44,9 @@ final class _Tally {
       return;
     }
     final low = page.ids.reduce(min);
-    // It would be asked for again and again.
-    if (before != null && low >= before!) {
+    // Counted twice, it would make up for one that is missing. A page that does
+    // not go down would be asked for again and again.
+    if (before != null && page.ids.reduce(max) >= before!) {
       throw const TelegramFailure(TelegramFailureKind.protocol);
     }
     before = low;
