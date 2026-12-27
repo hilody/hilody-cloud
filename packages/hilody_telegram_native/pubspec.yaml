@@ -1,5 +1,5 @@
 name: hilody_telegram_native
-description: "Builds the Telegram connection library in rust/ and bundles it."
+description: "The TelegramClient of hilody_telegram over the library of rust/telegram_bridge."
 publish_to: none
 
 # Not a member of the workspace: it needs Flutter, and flutter_test pins a
@@ -12,11 +12,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Must equal the pin of rust/Cargo.toml and the codegen version.
+  flutter_rust_bridge: 2.13.0
+  hilody_telegram:
+    path: ../hilody_telegram
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   lints: ^6.0.0
 
-# No `flutter: plugin:` section yet: declaring platforms before their build
-# files exist would break the build of an app that takes this package.
+flutter:
+  plugin:
+    platforms:
+      android:
+        ffiPlugin: true
+      linux:
+        ffiPlugin: true
