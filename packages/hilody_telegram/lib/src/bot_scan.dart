@@ -202,7 +202,8 @@ base mixin BotScan on TelegramProvider
     final (chat, _) = parsed;
     final held = await abortable(cancel, connection());
     // A new sign-in starts with an empty list: the library rebuilds it.
-    if (!held.bot.chats.containsKey(folderKey)) {
+    if (!held.bot.chats.containsKey(folderKey) &&
+        (chat.kind != TgChatKind.user || held.bot.owner == null)) {
       held.editBot((bot) => bot.fromFolders([...bot.chats.keys, folderKey]));
     }
     if (_strange(held, chat)) {
@@ -352,7 +353,10 @@ base mixin BotScan on TelegramProvider
     for (final group in walks.values) {
       final chat = group.first.chat;
       try {
-        yield* _walk(held, chat, group, cancel);
+        // Not `yield*`: its errors would pass this `catch` by.
+        await for (final batch in _walk(held, chat, group, cancel)) {
+          yield batch;
+        }
         // Removed from the chat meanwhile, the walk proves nothing.
         if (chat.kind != TgChatKind.user &&
             (await _ask(held, cancel, (c) => c.channels([chat]))).isEmpty) {
