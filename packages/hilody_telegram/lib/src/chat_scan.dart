@@ -86,6 +86,18 @@ final class AccountNode extends ChatNode {
   /// The running read: a walk while [state] is `walk`, else of what is newer.
   List<_Tally>? _reads;
 
+  /// Ends a read that met an answer nobody can read: a later pass would stop at
+  /// it again and never see a newer song. What it had not reached waits for the
+  /// next walk.
+  void giveUp() {
+    for (final (i, tally) in (_reads ?? const <_Tally>[]).indexed) {
+      if (tally.newest <= top[i]) continue;
+      top[i] = tally.newest;
+      total[i] = tally.count!;
+    }
+    _reads = null;
+  }
+
   static AccountNode? decode(String text) {
     try {
       final json = jsonDecode(text) as Map<String, Object?>;
@@ -324,8 +336,13 @@ base mixin AccountScan
         ..next = signal
         .._reads = [_Tally(), _Tally()];
     }
-    await for (final batch in _read(held, folder, node.top, cancel)) {
-      yield batch;
+    try {
+      await for (final batch in _read(held, folder, node.top, cancel)) {
+        yield batch;
+      }
+    } on TelegramFailure catch (failure) {
+      if (ofChat(failure)) node.giveUp();
+      rethrow;
     }
     final reads = node._reads!;
     node.pending |= [0, 1].any(
@@ -360,8 +377,7 @@ base mixin AccountScan
         yield batch;
       }
     } on TelegramFailure catch (failure) {
-      // Ended here, the walk is not one a later pass reads on from.
-      if (ofChat(failure)) node._reads = null;
+      if (ofChat(failure)) node.giveUp();
       rethrow;
     }
     final reads = node._reads!;
