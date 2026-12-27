@@ -230,7 +230,11 @@ final class TelegramConnection {
 
   void _changed(TelegramLogin login) {
     _login = login;
-    _seen.add(jsonEncode(login.auth));
+    final form = jsonEncode(login.auth);
+    // One still waiting has this key too: a later opening must see that.
+    for (final other in _pool._open) {
+      if (other._seen.any(_seen.contains)) other._seen.add(form);
+    }
     final key = _key;
     if (key == null || _store == null || _signedOut) return;
     (_pool._logins[key] ??= _Saved(login))

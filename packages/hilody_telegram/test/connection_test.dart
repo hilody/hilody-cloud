@@ -404,4 +404,65 @@ void main() {
     await use(rig.open());
     expect(rig.telegram.clients.last.openedWith!.auth, {'key': 'other'});
   });
+
+  test('a login changed while the next one waits is still one key', () async {
+    final first = rig.open();
+    await use(first);
+    final hold = Completer<void>();
+    rig.telegram.holds['close'] = hold.future;
+    await Rig.close(first);
+    await rig.time.pass(linger);
+    unawaited(connect(rig.open()));
+    await pump();
+    rig.telegram.clients.first.changeLogin({'key': 'fake-key', 'dc': 2});
+    await rig.time.pass(second);
+    unawaited(connect(rig.open(accountUid: null)));
+    await pump();
+    hold.complete();
+    await pump();
+    expect(rig.telegram.duplicated, isFalse);
+  });
+
+  test('a check opened from an older stored login is still one key', () async {
+    final provider = rig.open();
+    await use(provider);
+    rig.login.broken = true;
+    rig.telegram.clients.single.changeLogin({'key': 'fake-key', 'dc': 2});
+    await rig.time.pass(second);
+    await Rig.close(provider);
+    await rig.time.pass(linger);
+    rig.login.broken = false;
+    await use(rig.open(accountUid: null));
+    unawaited(connect(rig.open()));
+    await pump();
+    expect(rig.telegram.duplicated, isFalse);
+  });
+
+  test('a write still queued at sign-out is dropped', () async {
+    final provider = rig.open();
+    await use(provider);
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final client = rig.telegram.clients.single;
+    client.changeLogin({'key': 'fake-key', 'dc': 2});
+    await rig.time.pass(second);
+    client.changeLogin({'key': 'fake-key', 'dc': 3});
+    await rig.time.pass(second);
+    unwrap(await (provider as SignOutProvider).signOut(cancel: CancelToken()));
+    hold.complete();
+    await pump();
+    expect([for (final a in rig.login.written) a['dc']], [2]);
+  });
+
+  test('a login changed after sign-out is not written', () async {
+    final provider = rig.open();
+    await use(provider);
+    final hold = Completer<void>();
+    rig.telegram.holds['close'] = hold.future;
+    unwrap(await (provider as SignOutProvider).signOut(cancel: CancelToken()));
+    rig.telegram.clients.single.changeLogin({'key': 'fake-key', 'dc': 2});
+    hold.complete();
+    await rig.time.pass(second);
+    expect(rig.login.written, isEmpty);
+  });
 }
