@@ -29,8 +29,9 @@ abstract interface class TelegramClient {
   Stream<SignInStep> qr();
 
   /// Gives the sign-in up: what waits ends (a call whose answer is in still
-  /// returns it). A session already answered as [SignInDone] stays.
-  Future<void> cancelSignIn();
+  /// returns it). A session already answered as [SignInDone] stays. True: a
+  /// session may still be open at Telegram, under Devices.
+  Future<bool> cancelSignIn();
 
   /// The file of a message; null when the message is gone.
   Future<TgFile?> file(TgChatId chat, int message);

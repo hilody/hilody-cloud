@@ -34,8 +34,9 @@ final class TelegramSignIn {
   Stream<SignInStep> qr() => _attempt.qr();
 
   /// Gives the sign-in up: nothing of it stays. After [SignInDone] the session
-  /// belongs to the caller and this does nothing.
-  Future<void> cancel() => _attempt.cancel();
+  /// belongs to the caller and this does nothing. True: a session may be left
+  /// at Telegram, under Devices, for the user to end.
+  Future<bool> cancel() => _attempt.cancel();
 }
 
 /// What the two kinds of sign-in share. [SignInDone] is answered only once the
@@ -57,7 +58,10 @@ final class SignInAttempt {
 
   /// What [_pending] was asked, with its argument.
   Object? _asked;
-  Future<void>? _cancelling;
+  Future<bool>? _cancelling;
+
+  /// A session nobody keeps may still be open at Telegram.
+  bool _left = false;
   StreamController<SignInStep>? _qr;
   bool _signedIn = false;
 
@@ -132,6 +136,7 @@ final class SignInAttempt {
     // Read after the close: the last change may come during it.
     final login = connection.login;
     if (!closed || login == null) {
+      _left = true;
       return const SignInFailed(TelegramFailure(TelegramFailureKind.notKept));
     }
     if (_cancelling != null) {
@@ -141,6 +146,7 @@ final class SignInAttempt {
         await _logOut(again);
       } catch (_) {
         // As in [_logOut].
+        _left = true;
       }
       await _pool.release(again);
       return _givenUp;
@@ -155,6 +161,7 @@ final class SignInAttempt {
       await connection.client.logOut();
     } catch (_) {
       // Nothing can be done here: the user ends it under Telegram › Devices.
+      _left = true;
     }
   }
 
@@ -181,18 +188,23 @@ final class SignInAttempt {
     return out.stream;
   }
 
-  Future<void> cancel() => _cancelling ??= _cancel();
+  Future<bool> cancel() => _cancelling ??= _cancel();
 
-  Future<void> _cancel() async {
+  Future<bool> _cancel() async {
     final connection = _connection;
     if (connection != null) {
       try {
         await connection.ready;
         if (identical(_connection, connection)) {
-          await connection.client.cancelSignIn();
+          try {
+            if (await connection.client.cancelSignIn()) _left = true;
+          } catch (_) {
+            // Closing ends the connection, but not a session it may have.
+            _left = true;
+          }
         }
       } catch (_) {
-        // Closing ends what is left.
+        // Never opened: nothing was sent.
       }
     }
     // A [SignInDone] on its way is signed out before the close.
@@ -202,5 +214,6 @@ final class SignInAttempt {
       _connection = null;
       await _pool.release(left);
     }
+    return _left;
   }
 }

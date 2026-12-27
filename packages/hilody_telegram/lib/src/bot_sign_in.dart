@@ -24,5 +24,6 @@ final class TelegramBotSignIn {
     return _attempt.run(pasted, (client) => client.signInBot(pasted));
   }
 
-  Future<void> cancel() => _attempt.cancel();
+  /// As [TelegramSignIn.cancel].
+  Future<bool> cancel() => _attempt.cancel();
 }
