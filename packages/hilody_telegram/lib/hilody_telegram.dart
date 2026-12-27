@@ -3,7 +3,11 @@
 library;
 
 export 'src/bot_browse.dart'
-    show TelegramBotBrowse, TelegramBotProvider, TelegramChatType;
+    show
+        TelegramBotBrowse,
+        TelegramBotProvider,
+        TelegramChatType,
+        TelegramChatsSeen;
 export 'src/bot_links.dart';
 export 'src/bot_sign_in.dart';
 export 'src/folder_browse.dart'

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
 
+import 'bot_browse.dart';
 import 'chat_scan.dart';
 import 'connection_pool.dart';
 import 'file_name.dart';
@@ -20,7 +21,15 @@ const _maxRounds = 3;
 /// groups, never a private chat or a bot.
 final class TelegramAccountProvider extends TelegramProvider
     with ChatScan<AccountNode, AccountFolder>, AccountScan, AccountSponsored {
-  TelegramAccountProvider(super.pool, super.request, this._savedName, this.now);
+  TelegramAccountProvider(
+    super.pool,
+    super.request,
+    this._savedName,
+    this.now,
+    this._onChats,
+  );
+
+  final TelegramChatsSeen? _onChats;
 
   @override
   final DateTime Function() now;
@@ -111,6 +120,17 @@ final class TelegramAccountProvider extends TelegramProvider
             : account,
       );
     }
+    _onChats?.call({
+      for (final chat in chats)
+        folderKey(chat.id): (
+          type: chat.id.kind == TgChatKind.group
+              ? TelegramChatType.group
+              : chat.supergroup
+              ? TelegramChatType.supergroup
+              : TelegramChatType.channel,
+          restriction: chat.restriction,
+        ),
+    });
     return TgChatPage(chats, next: page.next);
   }
 

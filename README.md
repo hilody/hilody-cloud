@@ -47,6 +47,9 @@ The app will connect through the Telegram API.
 - `removeFolder` and the adding of a chat change the bot's list at once and write it
   to the keyring later. `saved()` writes it now and fails when the keyring refuses.
   Do not await it while holding the login of that account.
+- `TelegramSource(onChats:)` says of each chat of an account, page by page as the
+  list is read, whether it is a channel, a supergroup or a group, and what Telegram
+  says of one it forbids.
 - The bot's folders are listed as added (the songs sent to the bot first), and
   `chatTypes()` says which is a channel, a supergroup or a private chat. A new
   sign-in starts the list again, in the order of the scan.

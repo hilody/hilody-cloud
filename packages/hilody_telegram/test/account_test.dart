@@ -110,6 +110,43 @@ void main() {
     expect(second.nextPageToken, isNull);
   });
 
+  test('says what each chat of a page is, before the page', () async {
+    const supergroup = (kind: TgChatKind.channel, id: 8);
+    rig.telegram.join(
+      supergroup,
+      'Fake supergroup',
+      supergroup: true,
+      restriction: 'not here',
+    );
+    final seen = <String, ({TelegramChatType type, String? restriction})>{};
+    final accounts = TelegramSource(
+      rig.telegram.client,
+      savedFolderName: () => Rig.savedName,
+      schedule: rig.time.schedule,
+      onChats: seen.addAll,
+    );
+    await provider.close();
+    provider = accounts.open(
+      CloudOpenRequest(
+        http: rig.http,
+        accountUid: 'uid',
+        login: login,
+        loginGeneration: 'g1',
+      ),
+    );
+
+    await accounts.browse(provider, 'uid')!.level(null, cancel: cancel).then((
+      page,
+    ) {
+      expect(seen, {
+        'c7': (type: TelegramChatType.channel, restriction: null),
+        'g3': (type: TelegramChatType.group, restriction: null),
+        'c8': (type: TelegramChatType.supergroup, restriction: 'not here'),
+      });
+      unwrap(page);
+    });
+  });
+
   test('a private chat and a topic are never opened', () async {
     post(1, chat: person);
     for (final folder in ['u66', 'c7.3']) {

@@ -22,6 +22,12 @@ const _sweep = 200;
 /// basic group or a private chat.
 enum TelegramChatType { channel, supergroup, group, private }
 
+/// The chats of one page of an account's list, by folder key: what each is and,
+/// when Telegram forbids it, what it says of it.
+typedef TelegramChatsSeen = void Function(
+  Map<String, ({TelegramChatType type, String? restriction})> chats,
+);
+
 /// The opening of a bot account.
 final class TelegramBotProvider extends TelegramProvider
     with ChatScan<BotNode, BotFolder>, BotScan {
