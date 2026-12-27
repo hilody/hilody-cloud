@@ -63,8 +63,9 @@ final class NativeTelegramClient implements TelegramClient {
   /// Completes once the bridge has sent its last change.
   final _drained = Completer<void>();
 
-  /// Where the bytes of each file this client returned are.
-  final _handles = Expando<HandleDto>();
+  /// Where the bytes of each file are. Shared by all clients: a cached sponsored
+  /// message is still shown on the next connection of its account.
+  static final _handles = Expando<HandleDto>();
 
   bool _closed = false;
   Future<void>? _closing;

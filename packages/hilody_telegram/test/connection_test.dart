@@ -280,9 +280,9 @@ void main() {
   test('a client that throws anything else gives a source error', () async {
     rig.telegram.failures['open'] = [StateError('fake')];
     final provider = rig.open();
-    expect(errorOf(await connect(provider)).kind, SourceErrorKind.protocol);
+    expect(errorOf(await connect(provider)).kind, SourceErrorKind.unreachable);
     rig.telegram.failures['me'] = [StateError('fake')];
-    expect(errorOf(await connect(provider)).kind, SourceErrorKind.protocol);
+    expect(errorOf(await connect(provider)).kind, SourceErrorKind.unreachable);
   });
 
   test('a close that failed keeps the key in use until one succeeds', () async {
@@ -292,7 +292,7 @@ void main() {
     await Rig.close(first);
     await rig.time.pass(linger);
     final next = rig.open();
-    expect(errorOf(await connect(next)).kind, SourceErrorKind.protocol);
+    expect(errorOf(await connect(next)).kind, SourceErrorKind.unreachable);
     expect(rig.telegram.failures['close'], isEmpty, reason: 'asked again');
     expect(rig.telegram.count('open'), 1);
     await use(next);

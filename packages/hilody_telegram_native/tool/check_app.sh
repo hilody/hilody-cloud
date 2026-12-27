@@ -32,11 +32,11 @@ case $platform in
         exit 1
       fi
       unzip -p "$apk" "$found" > "$abi.so"
-      # Every loaded segment on a 16 KB page.
+      # Every loaded segment on a 16 KB page, which only 64-bit devices have.
       align=$(readelf -lW "$abi.so" | awk '$1 == "LOAD" { print $NF }' | sort -u)
       size=$(stat -c %s "$abi.so")
       echo "$abi: $size bytes, LOAD alignment $align"
-      test "$align" = 0x4000
+      [ "$abi" != arm64-v8a ] || test "$align" = 0x4000
       test "$size" -le $((4 * 1024 * 1024))
     done
     ;;

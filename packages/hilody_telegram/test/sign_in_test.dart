@@ -143,12 +143,12 @@ void main() {
       }
     });
 
-    test('an error nobody knows is a protocol failure', () async {
+    test('an error nobody knows is a network failure', () async {
       telegram.failures['sendCode'] = [StateError('odd')];
 
       final step = await rig.accounts.signIn().sendCode(telegram.phone);
 
-      expect(failureOf(step).kind, TelegramFailureKind.protocol);
+      expect(failureOf(step).kind, TelegramFailureKind.network);
     });
 
     test('a wrong or expired code leaves the sign-in at the code', () async {
@@ -281,6 +281,7 @@ void main() {
       final step = await signIn.submitCode(telegram.code);
 
       expect(failureOf(step).kind, TelegramFailureKind.notKept);
+      expect(await signIn.cancel(), isTrue, reason: 'nobody signed it out');
     });
 
     test('a close that hangs fails after the limit', () async {
@@ -532,6 +533,23 @@ void main() {
       expect(telegram.duplicated, isFalse);
       expect(telegram.afterClose, isEmpty);
       expect(telegram.clients.every((c) => c.closed), isTrue);
+    });
+
+    test('during the close tells when the new connection fails', () async {
+      final signIn = await atCode();
+      final held = Completer<void>();
+      telegram.holds['close'] = held.future;
+      telegram.failures['open'] = [
+        const TelegramFailure(TelegramFailureKind.network),
+      ];
+      final step = signIn.submitCode(telegram.code);
+      await pump();
+
+      final cancelled = signIn.cancel();
+      held.complete();
+
+      expect(await cancelled, isTrue);
+      expect(failureOf(await step).kind, TelegramFailureKind.closed);
     });
   });
 

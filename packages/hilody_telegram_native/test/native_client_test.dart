@@ -206,6 +206,14 @@ void main() {
     expect(await client.thumbnail(file), isNull);
     expect(bridge.args[#thumbnail]![#handle], same(handle));
 
+    // The next connection of the account reads it too.
+    await client.close();
+    bridge = FakeBridge();
+    client = NativeTelegramClient.over(() async => bridge);
+    bridge.answers[#readPart] = () => Future.value(bytes);
+    expect(await client.part(file, 0, 1024), same(bytes));
+    expect(bridge.args[#readPart]![#handle], same(handle));
+
     const foreign = TgFile(
       chat: _chat,
       message: 7,

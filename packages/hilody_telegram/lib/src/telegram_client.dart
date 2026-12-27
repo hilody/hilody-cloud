@@ -37,7 +37,8 @@ abstract interface class TelegramClient {
   Future<TgFile?> file(TgChatId chat, int message);
 
   /// One `upload.getFile`: [offset] and [limit] are multiples of 1 KB and the
-  /// bytes asked stay inside one block of 1 MB.
+  /// bytes asked stay inside one block of 1 MB. [file] may come from an earlier
+  /// client of the same account: sponsored messages outlive a connection.
   Future<Uint8List> part(TgFile file, int offset, int limit);
   Future<Uint8List?> thumbnail(TgFile file);
 
