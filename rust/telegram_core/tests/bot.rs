@@ -354,7 +354,7 @@ fn a_channel_the_bot_cannot_open_is_one_it_is_not_in() {
 }
 
 #[test]
-fn files_that_must_not_be_kept_are_skipped() {
+fn voice_and_self_destructing_files_are_skipped() {
     let change = |edit: fn(&mut tl::types::MessageMediaDocument)| {
         let mut message = with_document(vec![audio(false)], "audio/mpeg");
         if let tl::enums::Message::Message(m) = &mut message {

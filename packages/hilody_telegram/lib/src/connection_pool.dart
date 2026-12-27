@@ -1,0 +1,361 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:hilody_source_api/hilody_source_api.dart';
+
+import 'failure_mapping.dart';
+import 'request_gate.dart';
+import 'telegram_client.dart';
+
+/// `Timer.new`, or a test's own clock.
+typedef TelegramSchedule = Timer Function(Duration delay, void Function() run);
+
+/// An account and the sign-in it is on.
+typedef _Key = (String, String?);
+
+/// Completes like [future], or as `closed` as soon as [cancel] is called.
+Future<T> abortable<T>(CancelToken cancel, Future<T> future) {
+  final done = Completer<T>();
+  final unlisten = cancel.listen(() {
+    if (!done.isCompleted) {
+      done.completeError(const TelegramFailure(TelegramFailureKind.closed));
+    }
+  });
+  future.then(
+    (value) {
+      unlisten();
+      if (!done.isCompleted) done.complete(value);
+    },
+    onError: (Object error, StackTrace stack) {
+      unlisten();
+      if (!done.isCompleted) done.completeError(error, stack);
+    },
+  );
+  return done.future;
+}
+
+/// The newest login of a key, and the writes of it to the keyring.
+final class _Saved {
+  _Saved(this.latest);
+  TelegramLogin latest;
+  bool written = false;
+  Future<void> writes = Future.value();
+}
+
+/// One connection per account and sign-in, shared and counted. The key of a
+/// login is never on two connections: the next one opens only after the last
+/// has fully closed, and fails when that does not happen in [closeLimit].
+final class ConnectionPool {
+  ConnectionPool(this._factory, {TelegramSchedule? schedule})
+    : _schedule = schedule ?? Timer.new;
+
+  static const linger = Duration(seconds: 60);
+  static const saveDelay = Duration(seconds: 1);
+  static const closeLimit = Duration(seconds: 15);
+
+  final TelegramClientFactory _factory;
+  final TelegramSchedule _schedule;
+
+  /// The connections that take new users.
+  final _shared = <_Key, TelegramConnection>{};
+
+  /// Every connection not yet fully closed, oldest first.
+  final _open = <TelegramConnection>{};
+
+  /// Logins that changed here, until their account signs out: the keyring may
+  /// not have taken them yet, or an opening may have read it before it did.
+  final _logins = <_Key, _Saved>{};
+
+  static _Key? _keyOf(CloudOpenRequest request) {
+    final uid = request.accountUid;
+    return uid == null ? null : (uid, request.loginGeneration);
+  }
+
+  /// A user of the connection of [request]. Give it back with [release].
+  Future<TelegramConnection> acquire(CloudOpenRequest request) async {
+    final key = _keyOf(request);
+    var found = _shared[key];
+    if (found != null) return found.._take();
+    final store = request.login;
+    final auth = store != null ? await store.read() : request.storedAuth;
+    if (auth == null) {
+      throw const TelegramFailure(TelegramFailureKind.loginRequired);
+    }
+    // Another opening may have made it while this one read.
+    found = _shared[key];
+    if (found != null) return found.._take();
+    final connection = TelegramConnection._(
+      this,
+      key,
+      store,
+      _logins[key]?.latest ?? TelegramLogin(auth),
+    ).._take();
+    // A check opened from what the keyring holds has this key too.
+    connection._seen.add(jsonEncode(auth));
+    if (key != null) _shared[key] = connection;
+    _open.add(connection);
+    connection._start();
+    return connection;
+  }
+
+  /// Completes at once for a shared connection: it stays for [linger]. One of
+  /// its own is closed by then, unless its client takes over [closeLimit].
+  Future<void> release(TelegramConnection connection) async {
+    if (--connection._users > 0) return;
+    if (connection._key == null) {
+      await _limited(connection._close(), null);
+      return;
+    }
+    // The app may be about to exit.
+    connection._write();
+    if (connection._closing) return;
+    connection._idle = _schedule(linger, () => unawaited(connection._close()));
+  }
+
+  /// The account of [request] has signed out.
+  void forget(CloudOpenRequest request) => _logins.remove(_keyOf(request));
+
+  /// [future], or [late] after [closeLimit]. [future] must not fail.
+  Future<T> _limited<T>(Future<T> future, T late) {
+    final done = Completer<T>();
+    final timer = _schedule(closeLimit, () {
+      if (!done.isCompleted) done.complete(late);
+    });
+    unawaited(
+      future.then((value) {
+        timer.cancel();
+        if (!done.isCompleted) done.complete(value);
+      }),
+    );
+    return done.future;
+  }
+}
+
+/// A connection held by [ConnectionPool].
+final class TelegramConnection {
+  TelegramConnection._(this._pool, this._key, this._store, this._login)
+    : _client = _pool._factory() {
+    _seen.add(jsonEncode(_login.auth));
+  }
+
+  final ConnectionPool _pool;
+  final _Key? _key;
+  final StoredLogin? _store;
+  final TelegramClient _client;
+  final _gate = RequestGate();
+  final _closed = Completer<void>();
+
+  /// Every form the login had here: tells that two connections have one key.
+  final _seen = <String>{};
+
+  /// Files already read, by message.
+  // shortcut: grows until the connection closes; bound it if a scan of a very
+  // large library shows in memory.
+  final files = <(TgChatId, int), TgFile>{};
+
+  TelegramLogin _login;
+  TelegramLogin get login => _login;
+  int _users = 0;
+
+  /// No new user; says nothing about the client, see [_closed].
+  bool _closing = false;
+  bool _opened = false;
+  bool _signedOut = false;
+  Future<TelegramFailure?>? _attempt;
+  TelegramFailure? _dead;
+  Timer? _idle;
+  Timer? _save;
+  StreamSubscription<TelegramLogin>? _changes;
+
+  /// Completes when the client is open.
+  late final Future<void> ready;
+
+  void _take() {
+    _users++;
+    _idle?.cancel();
+    _idle = null;
+  }
+
+  void _start() {
+    ready = () async {
+      try {
+        final refused = await _olderClosed();
+        if (refused != null) throw refused;
+        if (_closing) {
+          throw const TelegramFailure(TelegramFailureKind.closed);
+        }
+        // It may have changed while this one waited.
+        _login = _pool._logins[_key]?.latest ?? _login;
+        _seen.add(jsonEncode(_login.auth));
+        _changes = _client.loginChanges.listen(_changed);
+        _opened = true;
+        await _client.open(_login);
+      } catch (error) {
+        final failure = asFailure(error);
+        _fail(failure);
+        throw failure;
+      }
+    }();
+    ready.ignore();
+  }
+
+  /// Null once no older connection holds this key; else why one still does.
+  Future<TelegramFailure?> _olderClosed() {
+    // Only older ones, so that two never wait for each other. One given up
+    // before it opened holds no key and never will.
+    final older = [
+      for (final other in _pool._open.takeWhile((c) => c != this))
+        if ((other._opened || !other._closing) &&
+            ((_key != null && other._key == _key) ||
+                other._seen.any(_seen.contains)))
+          other,
+    ];
+    if (older.isEmpty) return Future.value();
+    Future<TelegramFailure?> wait() async {
+      for (final other in older) {
+        if (_closing) break;
+        final refused = other._users == 0 || other._closing
+            ? await other._close()
+            : await other._closed.future.then<TelegramFailure?>((_) => null);
+        if (refused != null) return refused;
+      }
+      return null;
+    }
+
+    return _pool._limited(
+      wait(),
+      const TelegramFailure(TelegramFailureKind.timeout),
+    );
+  }
+
+  void _changed(TelegramLogin login) {
+    _login = login;
+    final form = jsonEncode(login.auth);
+    // One still waiting has this key too: a later opening must see that.
+    for (final other in _pool._open) {
+      if (other._seen.any(_seen.contains)) other._seen.add(form);
+    }
+    final key = _key;
+    if (key == null || _store == null || _signedOut) return;
+    (_pool._logins[key] ??= _Saved(login))
+      ..latest = login
+      ..written = false;
+    _save ??= _pool._schedule(ConnectionPool.saveDelay, _write);
+  }
+
+  /// Nothing waits for the keyring: the app may be waiting for this source
+  /// while it changes the login.
+  void _write() {
+    _save?.cancel();
+    _save = null;
+    final key = _key;
+    final store = _store;
+    final saved = _pool._logins[key];
+    if (key == null || store == null || saved == null || saved.written) return;
+    final login = saved.latest;
+    saved.writes = saved.writes.then((_) async {
+      // A newer one, or a sign-out, came while this one waited its turn.
+      if (_pool._logins[key] != saved ||
+          !identical(saved.latest, login) ||
+          saved.written) {
+        return;
+      }
+      try {
+        await store.write(login.auth);
+        if (identical(saved.latest, login)) saved.written = true;
+      } catch (_) {
+        // Kept in memory and written again after the next change.
+      }
+    });
+  }
+
+  /// No new user gets this connection; the ones it has get [failure].
+  void _fail(TelegramFailure failure) {
+    _dead ??= failure;
+    unawaited(_close());
+  }
+
+  /// Null once the client has closed. A failure when it refused to: its key is
+  /// still in use, and the next call asks it again.
+  Future<TelegramFailure?> _close() {
+    if (!_closing) {
+      _closing = true;
+      // What still waits for its turn must not reach the client.
+      _dead ??= const TelegramFailure(TelegramFailureKind.closed);
+      _idle?.cancel();
+      if (_pool._shared[_key] == this) _pool._shared.remove(_key);
+    }
+    if (_closed.isCompleted) return Future.value();
+    return _attempt ??= _shut();
+  }
+
+  Future<TelegramFailure?> _shut() async {
+    try {
+      await ready;
+    } catch (_) {}
+    try {
+      await _client.close();
+    } catch (_) {
+      if (_opened) {
+        _write();
+        _attempt = null;
+        return const TelegramFailure(TelegramFailureKind.protocol);
+      }
+    }
+    unawaited(_changes?.cancel());
+    _write();
+    _pool._open.remove(this);
+    _closed.complete();
+    return null;
+  }
+
+  /// One request to Telegram, in its turn. A rate limit of 5 s or less is
+  /// waited out once, unless a scan asked.
+  Future<T> call<T>(
+    SourcePriority priority,
+    CancelToken cancel,
+    Future<T> Function(TelegramClient client) request,
+  ) => abortable(
+    cancel,
+    _gate.run(priority, () async {
+      var waited = false;
+      while (true) {
+        final dead = _dead;
+        if (dead != null) throw dead;
+        if (cancel.isCancelled) {
+          throw const TelegramFailure(TelegramFailureKind.closed);
+        }
+        try {
+          return await request(_client);
+        } catch (error) {
+          final failure = asFailure(error);
+          if (failure.kind == TelegramFailureKind.loginRequired) _fail(failure);
+          if (failure.kind != TelegramFailureKind.rateLimited ||
+              priority == SourcePriority.scan ||
+              waited ||
+              failure.seconds > 5) {
+            throw failure;
+          }
+          waited = true;
+          await _pause(Duration(seconds: failure.seconds), cancel);
+        }
+      }
+    }),
+  );
+
+  Future<void> _pause(Duration delay, CancelToken cancel) async {
+    final over = Completer<void>();
+    final timer = _pool._schedule(delay, over.complete);
+    try {
+      await abortable(cancel, over.future);
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  /// The session has ended at the server.
+  void revoked() {
+    _signedOut = true;
+    _fail(const TelegramFailure(TelegramFailureKind.loginRequired));
+  }
+}
