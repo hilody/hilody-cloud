@@ -43,6 +43,66 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.99.1
+          components: clippy, rustfmt
+
+      # The version hilody/hilody checks with.
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny@0.20.2
+          fallback: none
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lints
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      # No test calls Telegram: each one talks to a stand-in on 127.0.0.1 or
+      # stops before the network. Keep it so; a test that must is `#[ignore]`.
+      - name: Tests
+        run: cargo test --locked
+
+      - name: Licences, advisories and sources
+        run: cargo deny --locked check
+
+  native:
+    name: hilody_telegram_native
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/hilody_telegram_native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The Flutter version of the app.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.4
+          channel: stable
+
+      - name: Resolve
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+
+      - name: Tests
+        run: flutter test
+
   # The one check to make required. `if: always()` and not `!cancelled()` on purpose:
   # a skipped or cancelled job counts as passing for a required status check, so with
   # always() a cancelled or skipped upstream job turns Gate red instead of silently green.
@@ -51,7 +111,7 @@ jobs:
   # real result. Do not "fix" this with `!cancelled()`.
   gate:
     name: Gate
-    needs: [check]
+    needs: [check, rust, native]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
