@@ -11,14 +11,16 @@ final class FakeTelegram {
   final _files = <(TgChatId, int), (TgFile, Uint8List)>{};
   final _inUse = <String, FakeTelegramClient>{};
   final revoked = <String>{};
+  final _stale = Set<TgFile>.identity();
   final clients = <FakeTelegramClient>[];
 
   /// The name of each call, in order.
   final calls = <String>[];
   final parts = <({int offset, int limit})>[];
 
-  /// What the next calls of a method throw, in order.
-  final failures = <String, List<TelegramFailure>>{};
+  /// What the next calls of a method throw, in order. A `close` that throws
+  /// leaves the connection open.
+  final failures = <String, List<Object>>{};
 
   /// A call of a method, `close` included, waits for its future.
   final holds = <String, Future<void>>{};
@@ -45,13 +47,21 @@ final class FakeTelegramClient implements TelegramClient {
 
   final FakeTelegram _server;
   final _changes = StreamController<TelegramLogin>.broadcast(sync: true);
+  final _shutting = Completer<void>();
   String? _key;
   bool closed = false;
+
+  /// What [open] was given.
+  TelegramLogin? openedWith;
 
   Future<void> _call(String method) async {
     if (closed || _key == null) throw StateError('$method: not connected');
     _server.calls.add(method);
-    await _server.holds[method];
+    final hold = _server.holds[method];
+    if (hold != null) await Future.any([hold, _shutting.future]);
+    if (_shutting.isCompleted) {
+      throw const TelegramFailure(TelegramFailureKind.closed);
+    }
     if (_server.revoked.contains(_key)) {
       throw const TelegramFailure(TelegramFailureKind.loginRequired);
     }
@@ -64,6 +74,7 @@ final class FakeTelegramClient implements TelegramClient {
     if (closed || _key != null) throw StateError('open: used client');
     final key = login.auth['key']! as String;
     _key = key;
+    openedWith = login;
     if (_server._inUse.containsKey(key)) {
       _server.duplicated = true;
       _server.revoked.add(key);
@@ -94,12 +105,32 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgFile?> file(TgChatId chat, int message) async {
     await _call('file');
-    return _server._files[(chat, message)]?.$1;
+    final f = _server._files[(chat, message)]?.$1;
+    if (f == null) return null;
+    // A new object each time: a new file reference.
+    return TgFile(
+      chat: f.chat,
+      message: f.message,
+      documentId: f.documentId,
+      size: f.size,
+      mimeType: f.mimeType,
+      restricted: f.restricted,
+      noForwards: f.noForwards,
+      ttlPeriod: f.ttlPeriod,
+      ttlSeconds: f.ttlSeconds,
+    );
   }
 
   @override
   Future<Uint8List> part(TgFile file, int offset, int limit) async {
-    await _call('part');
+    const expired = TelegramFailure(TelegramFailureKind.fileReferenceExpired);
+    if (_server._stale.contains(file)) throw expired;
+    try {
+      await _call('part');
+    } on TelegramFailure catch (failure) {
+      if (failure.kind == expired.kind) _server._stale.add(file);
+      rethrow;
+    }
     _server.parts.add((offset: offset, limit: limit));
     const block = 1024 * 1024;
     if (offset < 0 ||
@@ -109,7 +140,11 @@ final class FakeTelegramClient implements TelegramClient {
         offset % block + limit > block) {
       throw const TelegramFailure(TelegramFailureKind.protocol);
     }
-    final bytes = _server._files[(file.chat, file.message)]!.$2;
+    final current = _server._files[(file.chat, file.message)];
+    if (current == null || current.$1.documentId != file.documentId) {
+      throw expired;
+    }
+    final bytes = current.$2;
     final from = min(offset, bytes.length);
     return bytes.sublist(from, min(offset + limit, bytes.length));
   }
@@ -124,7 +159,14 @@ final class FakeTelegramClient implements TelegramClient {
   Future<void> close() async {
     if (closed) throw StateError('close: already closed');
     closed = true;
+    _server.calls.add('close');
+    if (!_shutting.isCompleted) _shutting.complete();
     await _server.holds['close'];
+    final failures = _server.failures['close'];
+    if (failures != null && failures.isNotEmpty) {
+      closed = false;
+      throw failures.removeAt(0);
+    }
     if (_server._inUse[_key] == this) _server._inUse.remove(_key);
   }
 }

@@ -307,6 +307,30 @@ void main() {
     expect(errorOf(await ask()).kind, SourceErrorKind.authFailed);
   });
 
+  test('bytes short of what was asked are a failure', () async {
+    rig.telegram.post(
+      const TgFile(
+        chat: channel,
+        message: 5,
+        documentId: 99,
+        size: 100,
+        mimeType: 'audio/mpeg',
+      ),
+      List.filled(50, 1),
+    );
+    final response = unwrap(await ask());
+    await expectLater(
+      response.body.toList(),
+      throwsA(
+        isA<SourceError>().having(
+          (e) => e.kind,
+          'kind',
+          SourceErrorKind.protocol,
+        ),
+      ),
+    );
+  });
+
   test('each failure has its error of the contract', () async {
     for (final (failure, kind) in [
       (TelegramFailureKind.network, SourceErrorKind.unreachable),
