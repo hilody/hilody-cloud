@@ -37,6 +37,19 @@ opens the whole account**. The bot is the narrower choice.
 
 The app will connect through the Telegram API.
 
+### For the app's pages
+
+- `sponsoredThumbnail(file)` of an account: the still picture of
+  `TgSponsored.media.file`, or null.
+- `SignInQr.left`: how long until the next link is asked for. No link is asked for
+  while the app is hidden or paused; the client goes on when it shows again.
+- `removeFolder` and the adding of a chat change the bot's list at once and write it
+  to the keyring later. `saved()` writes it now and fails when the keyring refuses.
+  Do not await it while holding the login of that account.
+- The bot's folders are listed as added (the songs sent to the bot first), and
+  `chatTypes()` says which is a channel, a supergroup or a private chat. A new
+  sign-in starts the list again, in the order of the scan.
+
 ### What the library may call
 
 [`rust/telegram_core/src/methods.rs`](rust/telegram_core/src/methods.rs) lists every
