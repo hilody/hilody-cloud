@@ -309,6 +309,13 @@ base mixin AccountScan
           if (failure.kind == TelegramFailureKind.chatUnknown && !quiet) {
             memory.unopened[batch.single] = now();
           }
+        } else if (batch.any(memory.alone.contains)) {
+          // It was theirs after all.
+          final rest = [...batch.where((c) => !memory.alone.contains(c))];
+          batches.addAll([
+            if (rest.isNotEmpty) rest,
+            for (final one in batch.where(memory.alone.contains)) [one],
+          ]);
         } else {
           final half = batch.length ~/ 2;
           batches.addAll([batch.sublist(0, half), batch.sublist(half)]);

@@ -140,20 +140,19 @@ void channels() {
     late TelegramAccountProvider provider;
     final cancel = CancelToken();
 
-    TelegramAccountProvider open() =>
-        TelegramSource(
-          rig.telegram.client,
-          savedFolderName: () => Rig.savedName,
-          schedule: rig.time.schedule,
-          now: () => now,
-        ).open(
-          CloudOpenRequest(
-            http: rig.http,
-            accountUid: 'uid',
-            login: FakeStoredLogin({'key': 'fake-account'}),
-            loginGeneration: 'g1',
-          ),
-        );
+    late TelegramSource source;
+
+    TelegramAccountProvider open([
+      String uid = 'uid',
+      String key = 'fake-account',
+    ]) => source.open(
+      CloudOpenRequest(
+        http: rig.http,
+        accountUid: uid,
+        login: FakeStoredLogin({'key': key}),
+        loginGeneration: 'g1',
+      ),
+    );
 
     setUp(() {
       rig = Rig();
@@ -165,6 +164,12 @@ void channels() {
       rig.telegram.ads[channel] = TgSponsoredPage(
         ads: [post(1), post(2)],
         postsBetween: 10,
+      );
+      source = TelegramSource(
+        rig.telegram.client,
+        savedFolderName: () => Rig.savedName,
+        schedule: rig.time.schedule,
+        now: () => now,
       );
       provider = open();
     });
@@ -199,10 +204,27 @@ void channels() {
       expect(asked(), 2);
     });
 
+    test('is asked again once the clock was set back', () async {
+      await show();
+      now = now.subtract(const Duration(days: 1));
+      await show();
+      expect(asked(), 2);
+    });
+
     test('two pages of it ask once', () async {
       final shown = await Future.wait([show(), show()]);
       expect(shown.map((s) => s.cards.length), [2, 2]);
       expect(asked(), 1);
+    });
+
+    test('the answer is of one account, until it signs out', () async {
+      rig.telegram.accountKeys.addAll(['fake-other', 'fake-again']);
+      await show();
+      await open('other', 'fake-other').sponsored('c7', cancel: cancel);
+      expect(asked(), 2);
+      unwrap(await provider.signOut(cancel: cancel));
+      await open('uid', 'fake-again').sponsored('c7', cancel: cancel);
+      expect(asked(), 3);
     });
 
     test('an empty answer is kept too', () async {

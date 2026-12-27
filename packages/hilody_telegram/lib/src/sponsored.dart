@@ -35,7 +35,9 @@ final class SponsoredShown {
 /// The link a click leads to, and whether the user is asked first.
 typedef SponsoredLink = ({Uri uri, bool confirm});
 
-/// One sponsored message on one showing of it.
+/// One sponsored message on one showing of it. The provider it came from must
+/// stay open for as long as it is shown: a closed one reports nothing, and a
+/// click still gives the link.
 final class SponsoredCard {
   SponsoredCard._(this.post, this._provider);
   final TgSponsored post;
@@ -160,7 +162,9 @@ base mixin AccountSponsored on TelegramProvider {
     final found = cache[chat];
     if (found != null) {
       final at = found.at;
-      if (at == null || now().difference(at) < _kept) return found.page;
+      final age = at == null ? Duration.zero : now().difference(at);
+      // The clock may have been set back.
+      if (!age.isNegative && age < _kept) return found.page;
     }
     final entry = SponsoredEntry();
     cache[chat] = entry;
