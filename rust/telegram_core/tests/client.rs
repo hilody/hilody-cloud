@@ -336,8 +336,8 @@ fn only_the_fault_of_one_chat_can_cost_its_songs() {
         ("CHANNEL_INVALID", K::ChatUnknown),
         ("CHANNEL_PUBLIC_GROUP_NA", K::NotFound),
         ("CHAT_ADMIN_REQUIRED", K::Protocol),
-        ("CHAT_FORBIDDEN", K::NotFound),
-        ("CHAT_ID_INVALID", K::NotFound),
+        ("CHAT_FORBIDDEN", K::Protocol),
+        ("CHAT_ID_INVALID", K::Protocol),
         ("PEER_ID_INVALID", K::ChatUnknown),
         ("CHANNEL_FORUM_MISSING", K::Protocol),
         ("AUTH_KEY_UNREGISTERED", K::LoginRequired),
@@ -969,4 +969,245 @@ async fn a_qr_sign_in_is_asked_again_after_a_failure() {
     assert_eq!(kind(client.qr_next().await), Some(FailureKind::Network));
     let step = client.qr_next().await.unwrap();
     assert!(matches!(step, SignInStep::Qr { link } if link == "tg://login?token=AQID"));
+}
+
+/// An answer nobody can read.
+fn garbage() -> Option<Vec<u8>> {
+    Some(vec![1, 2, 3, 4])
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_an_unreadable_answer_about_a_chat_is_blamed_on_it() {
+    let server = Server::new();
+    server.on(USERS, garbage());
+    server.on(DIALOGS, garbage());
+    server.on(DIALOGS, rpc_error("CHANNEL_PRIVATE"));
+    server.on(DIALOGS, rpc_error("CHANNEL_INVALID"));
+    server.on(PEERS, garbage());
+    server.on(SEARCH, garbage());
+    let mut shut = channel(1, true);
+    shut.restriction_reason = restricted("all", "terms");
+    server.on(
+        SEARCH,
+        answer(vec![song(2, channel_peer(1)).into()], vec![shut.into()]),
+    );
+    server.on(APP_CONFIG, garbage());
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = known(&client, 1);
+    // Of the account or its list.
+    assert_eq!(kind(client.me().await), Some(FailureKind::Network));
+    for _ in 0..3 {
+        assert_eq!(kind(client.chats(None).await), Some(FailureKind::Network));
+    }
+    // Of the chat asked about.
+    let marks = client.marks(&[chat]).await;
+    assert_eq!(kind(marks), Some(FailureKind::Protocol));
+    let files = client.files(chat, TgFilter::Music, None, 100).await;
+    assert_eq!(kind(files), Some(FailureKind::Protocol));
+    // Of what applies to every chat, met while reading this one.
+    let files = client.files(chat, TgFilter::Music, None, 100).await;
+    assert_eq!(kind(files), Some(FailureKind::Network));
+    assert_eq!(server.count(APP_CONFIG), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_left_out_of_an_answer_is_not_gone() {
+    let server = Server::new();
+    server.on(IN_CHANNEL, answer(Vec::new(), Vec::new()));
+    server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = known(&client, 1);
+    assert_eq!(
+        kind(client.file(chat, 2).await),
+        Some(FailureKind::Protocol)
+    );
+    assert_eq!(client.file(chat, 2).await, Ok(None));
+}
+
+/// One of many pages: channels `ids`, each with its newest message.
+fn dialog_slice(ids: &[i64], date: i32) -> Option<Vec<u8>> {
+    let peers = ids.iter().map(|&n| dialog(channel_peer(n), 1, None));
+    Some(bytes(tl::enums::messages::Dialogs::Slice(
+        tl::types::messages::DialogsSlice {
+            count: 100,
+            dialogs: peers.collect(),
+            messages: ids
+                .iter()
+                .map(|&n| message(1, channel_peer(n), date).into())
+                .collect(),
+            chats: ids.iter().map(|&n| channel(n, true).into()).collect(),
+            users: Vec::new(),
+        },
+    )))
+}
+
+fn ids(page: &telegram_core::client::types::TgChatPage) -> Vec<i64> {
+    page.chats.iter().map(|chat| chat.id.id).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_chat_list_ends_and_no_other_reading_of_it_takes_chats_away() {
+    let server = Server::new();
+    // Listing one, its second page asked for after that of listing two, which
+    // found another chat on top.
+    server.on(DIALOGS, dialog_slice(&[1, 2], 20));
+    server.on(DIALOGS, dialog_slice(&[5, 1], 20));
+    server.on(DIALOGS, dialog_slice(&[2, 3], 10));
+    server.on(DIALOGS, dialog_slice(&[2, 3], 10));
+    // The same page again: its answer was lost on the way to the app.
+    server.on(DIALOGS, dialog_slice(&[2, 3], 10));
+    // The end of the folder, its first page again, the archive.
+    server.on(DIALOGS, dialog_slice(&[], 0));
+    server.on(DIALOGS, dialog_slice(&[4, 1], 30));
+    server.on(DIALOGS, dialogs(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let one = client.chats(None).await.unwrap();
+    let two = client.chats(None).await.unwrap();
+    assert_eq!((ids(&one), ids(&two)), (vec![1, 2], vec![5, 1]));
+    let two = client.chats(two.next.as_deref()).await.unwrap();
+    assert_eq!(ids(&two), [2, 3]);
+    for _ in 0..2 {
+        let again = client.chats(one.next.as_deref()).await.unwrap();
+        assert_eq!(ids(&again), [3]);
+        assert_eq!(again.next.is_some(), two.next.is_some());
+    }
+    let mut next = two.next;
+    let mut rest = Vec::new();
+    while let Some(token) = next {
+        let page = client.chats(Some(&token)).await.unwrap();
+        rest.extend(ids(&page));
+        next = page.next;
+    }
+    assert_eq!(rest, [4]);
+    assert_eq!(server.count(DIALOGS), 8);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_chat_list_that_goes_round_is_not_a_whole_one() {
+    let server = Server::new();
+    server.on(DIALOGS, dialog_slice(&[1, 2], 20));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let page = client.chats(None).await.unwrap();
+    let round = client.chats(page.next.as_deref()).await;
+    assert_eq!(kind(round), Some(FailureKind::Network));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bot_sign_in_without_an_answer_can_still_be_taken_back() {
+    let server = Server::new();
+    server.hang_up(BOT);
+    server.on(OUT, rpc_error("SOMETHING_NEW"));
+    let (client, delivered) = client_on(server.dcs());
+    let lost = client.sign_in_bot(TOKEN.into()).await;
+    assert_eq!(kind(lost), Some(FailureKind::Network));
+    assert_eq!(client.cancel_sign_in().await, Ok(true));
+    assert_eq!((server.count(BOT), server.count(OUT)), (1, 1));
+    assert_eq!(client.cancel_sign_in().await, Ok(false));
+    assert!(delivered.lock().unwrap().is_empty());
+}
+
+/// A place of the box that was never read has no date.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_box_is_never_asked_from_no_date() {
+    let server = Server::new();
+    let empty = tl::types::updates::DifferenceEmpty { date: 9, seq: 0 };
+    let empty = tl::enums::updates::Difference::Empty(empty);
+    server.on(BOX, Some(bytes(empty)));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let since = telegram_core::client::types::TgMark {
+        pts: 1,
+        ..Default::default()
+    };
+    let changes = client.changes(id(ChatKind::User, 5), since).await.unwrap();
+    assert_eq!((changes.next.pts, changes.next.date), (1, 9));
+    // method, flags, pts, date, qts
+    let sent = server.sent(BOX);
+    assert_eq!(sent[12..16], 1i32.to_le_bytes());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_is_told_apart_and_topics_keep_their_titles() {
+    let server = Server::new();
+    let chats = |chat: tl::enums::Chat| {
+        Some(bytes(tl::enums::messages::Chats::Chats(
+            tl::types::messages::Chats { chats: vec![chat] },
+        )))
+    };
+    let mut forum = channel(1, false);
+    forum.forum = true;
+    let mut left = channel(1, true);
+    left.left = true;
+    server.on(CHANNELS, chats(forum.into()));
+    server.on(CHANNELS, chats(left.into()));
+    server.on(CHANNELS, rpc_error("CHANNEL_INVALID"));
+    let resolved = |peer, chats| {
+        Some(bytes(tl::enums::contacts::ResolvedPeer::Peer(
+            tl::types::contacts::ResolvedPeer {
+                peer,
+                chats,
+                users: Vec::new(),
+            },
+        )))
+    };
+    server.on(RESOLVE, resolved(user_peer(5), Vec::new()));
+    server.on(RESOLVE, resolved(group_peer(3), vec![group(3).into()]));
+    let titles = f::messages::GetForumTopicsById::CONSTRUCTOR_ID;
+    server.on(titles, rpc_error("CHANNEL_INVALID"));
+    server.on(titles, rpc_error("CHANNEL_FORUM_MISSING"));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let found = client.chat_of(None, Some(1)).await.unwrap();
+    assert!(found.forum && found.supergroup);
+    assert_eq!((found.id.id, found.access_hash), (1, 10));
+    for _ in 0..2 {
+        let refused = client.chat_of(None, Some(1)).await;
+        assert_eq!(kind(refused), Some(FailureKind::NotMember));
+    }
+    for wanted in [FailureKind::NotAChannel, FailureKind::BasicGroup] {
+        assert_eq!(kind(client.chat_of(Some("name"), None).await), Some(wanted));
+    }
+    for wanted in [FailureKind::NotFound, FailureKind::Protocol] {
+        let topics = client.topic_titles(found.id, vec![1]).await;
+        assert_eq!(kind(topics), Some(wanted));
+    }
+}
+
+/// On one thread, so that nothing closes the connection while the call is polled.
+#[tokio::test]
+async fn a_sign_in_whose_call_was_dropped_at_the_end_is_answered_by_the_next() {
+    let server = Server::new();
+    server.on(SEND, code_sent_after(30));
+    server.on(SIGN, signed_in());
+    server.on(USERS, me(77));
+    let (client, delivered) = client_on(server.dcs());
+    client.send_code("9996621234".into()).await.unwrap();
+    let mut call = Box::pin(client.submit_code("22222".into()));
+    // Dropped once the session is delivered, while its connection closes.
+    std::future::poll_fn(|cx| {
+        let answered = call.as_mut().poll(cx).is_ready();
+        assert!(!answered, "dropped too late to tell anything");
+        if delivered.lock().unwrap().is_empty() {
+            return std::task::Poll::Pending;
+        }
+        std::task::Poll::Ready(())
+    })
+    .await;
+    drop(call);
+    let step = client.submit_code("22222".into()).await.unwrap();
+    assert!(matches!(&step, SignInStep::Done { user } if user.id == 77));
+    assert_eq!(client.me().await.unwrap().id, 77);
+    assert_eq!(delivered.lock().unwrap().len(), 1);
+    assert_eq!((server.count(SIGN), server.count(OUT)), (1, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_never_takes_a_second_session() {
+    let server = Server::new();
+    server.on(USERS, me(5));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let session = stored(Kind::Account, &server.dcs());
+    assert!(client.open(Some(&session)).await.is_err());
+    assert!(client.sign_in_bot(TOKEN.into()).await.is_err());
+    assert!(client.send_code("9996621234".into()).await.is_err());
+    assert_eq!(client.me().await.unwrap().id, 5);
+    assert_eq!((server.count(BOT), server.count(SEND)), (0, 0));
 }

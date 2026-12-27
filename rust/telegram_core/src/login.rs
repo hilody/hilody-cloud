@@ -349,20 +349,29 @@ pub struct Login {
     signal: Option<Arc<tokio::sync::Notify>>,
 }
 
-fn wipe_bytes(secret: &mut [u8]) {
+pub(crate) fn wipe_bytes(secret: &mut [u8]) {
     secret.fill(0);
     std::hint::black_box(secret);
 }
 
 /// Keeps the newest stored form, leaving no copy of the one before.
-fn keep(memory: &Mutex<Vec<u8>>, bytes: &[u8]) {
+pub(crate) fn keep(memory: &Mutex<Vec<u8>>, bytes: &[u8]) {
     let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
     wipe_bytes(&mut memory);
     *memory = bytes.to_vec();
 }
 
-/// A password that is wiped however its holder ends, a dropped future included.
-struct Secret(String);
+/// A stored session that is wiped however its holder ends.
+pub(crate) struct Wiped(pub(crate) Vec<u8>);
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        wipe_bytes(&mut self.0);
+    }
+}
+
+/// A text that is wiped however its holder ends, a dropped future included.
+pub(crate) struct Secret(pub(crate) String);
 
 impl Drop for Secret {
     fn drop(&mut self) {

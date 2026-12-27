@@ -1,7 +1,9 @@
 //! The kinds of failure the app knows, and which one each error is.
 //!
 //! `NotFound`, `ChatUnknown` and `Protocol` tell the app that one chat is at
-//! fault, and it may then take that chat's songs for gone. An error of the
+//! fault: it goes on with the others, and takes the songs of one that stays
+//! `NotFound` for gone. An answer about a chat that cannot be read is `Protocol`:
+//! any other kind would stop the scan of every chat at that one. An error of the
 //! account or the server, or any name not known here, must be another kind.
 
 use std::fmt;
@@ -54,6 +56,16 @@ impl Failure {
     pub fn of(kind: FailureKind) -> Self {
         Self { kind, seconds: 0 }
     }
+
+    /// Of a request that is about no single chat: it must not be blamed on the one
+    /// it was sent for.
+    pub(super) fn shared(self) -> Self {
+        use FailureKind as K;
+        match self.kind {
+            K::NotFound | K::ChatUnknown | K::Protocol => Self::of(K::Network),
+            _ => self,
+        }
+    }
 }
 
 impl fmt::Display for Failure {
@@ -85,8 +97,13 @@ impl From<TgError> for Failure {
             TgError::FileReferenceExpired | TgError::FileChanged => K::FileReferenceExpired,
             TgError::Rpc { name, .. } => match name.as_str() {
                 "PEER_ID_INVALID" => K::ChatUnknown,
-                "CHAT_ID_INVALID" | "CHAT_FORBIDDEN" | "CHANNEL_PUBLIC_GROUP_NA" => K::NotFound,
-                "CHAT_ADMIN_REQUIRED" | "CHANNEL_FORUM_MISSING" => K::Protocol,
+                "CHANNEL_PUBLIC_GROUP_NA" => K::NotFound,
+                // Of one chat, but no proof that it is gone: `NotFound` would cost
+                // its songs.
+                "CHAT_ID_INVALID"
+                | "CHAT_FORBIDDEN"
+                | "CHAT_ADMIN_REQUIRED"
+                | "CHANNEL_FORUM_MISSING" => K::Protocol,
                 "ACCESS_TOKEN_INVALID" => K::BadToken,
                 "ACCESS_TOKEN_EXPIRED" => K::TokenExpired,
                 _ => K::Network,

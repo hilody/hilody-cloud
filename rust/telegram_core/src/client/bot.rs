@@ -234,7 +234,8 @@ impl Client {
             pts: since.pts,
             pts_limit: None,
             pts_total_limit: None,
-            date: since.date,
+            // Zero is refused as `DATE_EMPTY`; the place is told by `pts`.
+            date: since.date.max(1),
             qts: since.qts,
             qts_limit: None,
         };

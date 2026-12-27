@@ -1,7 +1,8 @@
 //! Reading chats and messages, one request a call.
 
-use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
@@ -17,16 +18,28 @@ use crate::Kind;
 /// Chats in one request for marks, and messages in one page.
 const MOST: usize = 100;
 
-/// What the running chat list has seen.
+/// Chat listings remembered: a browsed one and those of scans may run at once.
+const LISTINGS: usize = 8;
+
+/// What one chat listing has seen, and on which of its pages first.
 #[derive(Default)]
 pub(super) struct Listed {
-    chats: HashSet<(u8, i64)>,
-    offsets: HashSet<(i32, i32, i32, u8, i64)>,
+    chats: HashMap<(u8, i64), u32>,
+    offsets: HashMap<(i32, i32, i32, u8, i64), u32>,
+}
+
+/// Whether an earlier page than `page` had `key`. The same page asked for again
+/// answers the same.
+fn earlier<K: Eq + Hash>(seen: &mut HashMap<K, u32>, key: K, page: u32) -> bool {
+    *seen.entry(key).or_insert(page) < page
 }
 
 /// Where the next page of the chat list starts.
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 struct Cursor {
+    /// Which listing, and which page of it.
+    listing: u64,
+    page: u32,
     /// 0: the main list, 1: the archive.
     folder: i32,
     /// Set after the first page of a folder.
@@ -139,6 +152,25 @@ pub(super) fn id_of(message: &tl::enums::Message) -> i32 {
 }
 
 impl Client {
+    /// A number no other listing has, one of an earlier connection included.
+    fn new_listing(&self) -> u64 {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_micros() as u64);
+        let mut listed = locked(&self.listed);
+        let next = listed.keys().next_back().map_or(0, |last| last + 1);
+        let listing = next.max(now);
+        listed.insert(listing, Listed::default());
+        if listed.len() > LISTINGS {
+            listed.pop_first();
+        }
+        listing
+    }
+
+    fn seen<T>(&self, listing: u64, look: impl FnOnce(&mut Listed) -> T) -> T {
+        look(locked(&self.listed).entry(listing).or_default())
+    }
+
     fn is_account(&self) -> bool {
         locked(&self.link)
             .as_ref()
@@ -157,7 +189,8 @@ impl Client {
                 let request = f::help::GetAppConfig { hash: 0 };
                 Ok::<_, TgError>(convert::rules(self.invoke(&request).await?))
             })
-            .await?;
+            .await
+            .map_err(|error| Failure::from(error).shared())?;
         Ok(rules.clone())
     }
 
@@ -205,10 +238,10 @@ impl Client {
     pub async fn chats(&self, token: Option<&str>) -> Result<TgChatPage, Failure> {
         self.run(async {
             let cursor = match token {
-                None => {
-                    *locked(&self.listed) = Listed::default();
-                    Cursor::default()
-                }
+                None => Cursor {
+                    listing: self.new_listing(),
+                    ..Cursor::default()
+                },
                 Some(token) => serde_json::from_str(token).map_err(|_| TgError::Protocol)?,
             };
             let request = cursor.request();
@@ -220,7 +253,7 @@ impl Client {
             let mut new = false;
             for dialog in &page.dialogs {
                 let key = crate::chats::key(&dialog.peer);
-                if !locked(&self.listed).chats.insert(key) {
+                if self.seen(cursor.listing, |l| earlier(&mut l.chats, key, cursor.page)) {
                     continue;
                 }
                 new = true;
@@ -282,14 +315,11 @@ impl Client {
                         // Going on would go round for ever, and stopping would
                         // pass a cut list off as a whole one.
                         let newer = cursor.date != 0 && date > cursor.date;
-                        let fresh = locked(&self.listed).offsets.insert((
-                            cursor.folder,
-                            date,
-                            id,
-                            peer.0,
-                            peer.1,
-                        ));
-                        if newer || !fresh {
+                        let offset = (cursor.folder, date, id, peer.0, peer.1);
+                        let round = self.seen(cursor.listing, |l| {
+                            earlier(&mut l.offsets, offset, cursor.page)
+                        });
+                        if newer || round {
                             return Err(TgError::Protocol.into());
                         }
                         Some(Cursor {
@@ -309,12 +339,20 @@ impl Client {
                 }
             };
             let next = match next {
-                Some(next) => Some(serde_json::to_string(&next).map_err(|_| TgError::Protocol)?),
+                Some(next) => {
+                    let next = Cursor {
+                        listing: cursor.listing,
+                        page: cursor.page + 1,
+                        ..next
+                    };
+                    Some(serde_json::to_string(&next).map_err(|_| TgError::Protocol)?)
+                }
                 None => None,
             };
             Ok(TgChatPage { chats, next })
         })
         .await
+        .map_err(Failure::shared)
     }
 
     /// A number that moves when a chat changes: the `pts` of a channel, the
@@ -484,13 +522,13 @@ impl Client {
                 .await?;
             let facts = convert::facts(&rules, &found.chats, chat);
             self.check(chat, &facts)?;
-            Ok(found
-                .messages
-                .iter()
-                .filter(|m| id_of(m) == message)
-                .filter_map(|m| convert::file(&rules, &facts, m))
-                // Private chats and basic groups share one row of ids.
-                .find(|file| file.chat == chat))
+            // An answer that leaves the message out does not say it is gone.
+            let answer = found.messages.iter().find(|m| id_of(m) == message);
+            Ok(
+                convert::file(&rules, &facts, answer.ok_or(TgError::Protocol)?)
+                    // Private chats and basic groups share one row of ids.
+                    .filter(|file| file.chat == chat),
+            )
         })
         .await
     }

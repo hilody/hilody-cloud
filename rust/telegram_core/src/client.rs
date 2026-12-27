@@ -12,7 +12,7 @@ mod sign_in;
 mod sponsored;
 pub mod types;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -26,7 +26,7 @@ use tokio::sync::{watch, Mutex as AsyncMutex, OnceCell};
 use crate::bot::wipe;
 use crate::connection::{Connection, Limits};
 use crate::error::TgError;
-use crate::login::Login;
+use crate::login::{keep, wipe_bytes, Login, Wiped};
 use crate::session::TgSession;
 use crate::Env;
 
@@ -72,10 +72,16 @@ pub struct Client {
     /// Chats Telegram forbids on this platform, as seen on this connection.
     forbidden: Mutex<HashSet<ChatId>>,
     rules: OnceCell<convert::Rules>,
-    /// The chats the running listing has returned.
-    listed: Mutex<Listed>,
+    /// What the newest chat listings have returned, by their number.
+    listed: Mutex<BTreeMap<u64, Listed>>,
     /// The account's own id, once known: its Saved Messages.
     me: Mutex<Option<i64>>,
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        wipe_bytes(&mut locked(&self.memory));
+    }
 }
 
 impl Drop for Client {
@@ -159,14 +165,14 @@ impl Client {
             if on.load(Ordering::SeqCst) {
                 changes(bytes);
             } else {
-                *locked(&kept) = bytes.to_vec();
+                keep(&kept, bytes);
             }
             Ok(())
         });
         let session = TgSession::new_as(kind, self.config.env, stored, save)?;
         if stored.is_none() {
             session.preset(&self.config.dcs)?;
-            *locked(&memory) = session.stored()?;
+            keep(&memory, &Wiped(session.stored()?).0);
         }
         Ok(Arc::new(Link {
             connection: Connection::new(session, self.config.api_id, self.config.limits),
@@ -241,6 +247,7 @@ impl Client {
             Ok(convert::user(user))
         })
         .await
+        .map_err(Failure::shared)
     }
 
     pub async fn log_out(&self) -> Result<(), Failure> {

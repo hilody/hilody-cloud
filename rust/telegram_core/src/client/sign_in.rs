@@ -1,5 +1,6 @@
 //! Signing in: a bot by its token, an account by code or QR. One call at a time.
 
+use std::mem::take;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -12,23 +13,33 @@ use super::{convert, locked, Client, Failure, FailureKind};
 use crate::bot::{is_bot_token, wipe};
 use crate::error::TgError;
 use crate::files::FileError;
-use crate::login::{self, Login, LoginError, Outcome, Step};
+use crate::login::{self, Login, LoginError, Outcome, Secret, Step, Wiped};
 
 /// The one call of a sign-in that the account's methods make.
 enum Command {
-    Phone(String),
+    Phone(Secret),
     Resend,
-    Code(String),
-    Password(String),
+    Code(Secret),
+    Password(Secret),
     Qr,
+}
+
+/// The request that holds the token, wiped even when the call is given up.
+struct Import(f::auth::ImportBotAuthorization);
+
+impl Drop for Import {
+    fn drop(&mut self) {
+        wipe(&mut self.0.api_hash);
+        wipe(&mut self.0.bot_auth_token);
+    }
 }
 
 impl Client {
     /// The token is not kept, the session is.
-    pub async fn sign_in_bot(&self, mut token: String) -> Result<SignInStep, Failure> {
+    pub async fn sign_in_bot(&self, token: String) -> Result<SignInStep, Failure> {
+        let token = Secret(token);
         let signing = self.only_one();
-        if !is_bot_token(&token) {
-            wipe(&mut token);
+        if !is_bot_token(&token.0) {
             return Err(Failure::of(FailureKind::BadToken));
         }
         let _signing = signing?;
@@ -44,29 +55,28 @@ impl Client {
         }
     }
 
-    async fn import_bot(&self, mut token: String) -> Result<SignInStep, Failure> {
-        // Left by a call that was dropped.
+    async fn import_bot(&self, mut token: Secret) -> Result<SignInStep, Failure> {
+        // Left by a call that was dropped or got no answer.
         let old = locked(&self.pending).take();
         if let Some(old) = old {
             old.connection.shutdown().await;
         }
         let link = self.link(None).map_err(|_| TgError::SessionStore)?;
         self.install(&self.pending, Arc::clone(&link))?;
-        let mut request = f::auth::ImportBotAuthorization {
+        let request = Import(f::auth::ImportBotAuthorization {
             flags: 0,
             api_id: self.config.api_id,
             api_hash: self.config.api_hash.clone(),
-            bot_auth_token: std::mem::take(&mut token),
-        };
-        let mut answer = link.connection.invoke(None, &request).await;
+            bot_auth_token: take(&mut token.0),
+        });
+        let mut answer = link.connection.invoke(None, &request.0).await;
         if let Err(TgError::Migrate { dc }) = answer {
             answer = match link.connection.move_home(dc).await {
-                Ok(()) => link.connection.invoke(None, &request).await,
+                Ok(()) => link.connection.invoke(None, &request.0).await,
                 Err(error) => Err(error),
             };
         }
-        wipe(&mut request.api_hash);
-        wipe(&mut request.bot_auth_token);
+        drop(request);
         let user = match answer {
             Ok(tl::enums::auth::Authorization::Authorization(done)) => match done.user {
                 tl::enums::User::User(user) => Ok(convert::user(user)),
@@ -78,21 +88,25 @@ impl Client {
         let user = match user {
             Ok(user) => user,
             Err(error) => {
-                link.connection.shutdown().await;
-                *locked(&self.pending) = None;
+                // Without an answer the key may be signed in: `cancel_sign_in`
+                // takes it back.
+                if !matches!(error, TgError::Timeout | TgError::Network) {
+                    link.connection.shutdown().await;
+                    *locked(&self.pending) = None;
+                }
                 return Err(error.into());
             }
         };
         self.install(&self.link, Arc::clone(&link))?;
         *locked(&self.pending) = None;
-        let bytes = locked(&link.memory).clone();
-        (self.changes)(&bytes);
+        let bytes = Wiped(locked(&link.memory).clone());
+        (self.changes)(&bytes.0);
         link.live.store(true, Ordering::SeqCst);
         Ok(SignInStep::Done { user })
     }
 
     pub async fn send_code(&self, phone: String) -> Result<SignInStep, Failure> {
-        self.account_step(Command::Phone(phone)).await
+        self.account_step(Command::Phone(Secret(phone))).await
     }
 
     pub async fn resend_code(&self) -> Result<SignInStep, Failure> {
@@ -100,11 +114,11 @@ impl Client {
     }
 
     pub async fn submit_code(&self, code: String) -> Result<SignInStep, Failure> {
-        self.account_step(Command::Code(code)).await
+        self.account_step(Command::Code(Secret(code))).await
     }
 
     pub async fn submit_password(&self, password: String) -> Result<SignInStep, Failure> {
-        self.account_step(Command::Password(password)).await
+        self.account_step(Command::Password(Secret(password))).await
     }
 
     /// The first call shows a link; each later one waits for the scan or the end
@@ -182,12 +196,12 @@ impl Client {
             return Err(TgError::Protocol.into());
         };
         let username = login.username().map(str::to_owned);
-        let stored = login.stored();
+        let stored = Wiped(login.stored());
         // Its connection may still be closing if the call was cancelled.
         login.give_up().await;
         *slot = None;
         let link = self
-            .link(Some(&stored))
+            .link(Some(&stored.0))
             .map_err(|_| TgError::SessionStore)?;
         link.live.store(true, Ordering::SeqCst);
         self.install(&self.link, link)?;
@@ -228,10 +242,10 @@ impl Client {
 
 async fn run(login: &mut Login, command: Command) -> Result<Step, LoginError> {
     match command {
-        Command::Phone(phone) => login.phone(phone).await,
+        Command::Phone(mut phone) => login.phone(take(&mut phone.0)).await,
         Command::Resend => login.resend().await,
-        Command::Code(code) => login.code(code).await,
-        Command::Password(password) => login.password(password).await,
+        Command::Code(mut code) => login.code(take(&mut code.0)).await,
+        Command::Password(mut password) => login.password(take(&mut password.0)).await,
         Command::Qr if login.awaits_scan() => login.wait_qr().await,
         Command::Qr => login.qr().await,
     }
