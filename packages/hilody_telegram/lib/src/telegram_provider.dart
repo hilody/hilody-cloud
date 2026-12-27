@@ -12,7 +12,7 @@ const _gone = SourceError(SourceErrorKind.notFound, trackGone: true);
 
 /// One opening of an account, of either source. It takes its connection at the
 /// first call and gives it back at [close].
-final class TelegramProvider
+base class TelegramProvider
     implements
         StorageProvider,
         ClosableProvider,
@@ -25,7 +25,8 @@ final class TelegramProvider
   Future<TelegramConnection>? _held;
   bool _isClosed = false;
 
-  Future<TelegramConnection> _connection() async {
+  /// Its connection, open.
+  Future<TelegramConnection> connection() async {
     if (_isClosed) throw const TelegramFailure(TelegramFailureKind.closed);
     final held = _held ??= _pool.acquire(_request);
     TelegramConnection? connection;
@@ -43,13 +44,13 @@ final class TelegramProvider
     }
   }
 
-  Future<T> _call<T>(
+  Future<T> call<T>(
     SourcePriority priority,
     CancelToken cancel,
     Future<T> Function(TelegramClient client) request,
   ) async {
-    final connection = await abortable(cancel, _connection());
-    return connection.call(priority, cancel, request);
+    final held = await abortable(cancel, connection());
+    return held.call(priority, cancel, request);
   }
 
   /// The file of [locator], or null when its message is gone. Remembered, as a
@@ -62,17 +63,17 @@ final class TelegramProvider
   }) async {
     final at = parseLocator(locator);
     if (at == null) throw const SourceError(SourceErrorKind.protocol);
-    final connection = await abortable(cancel, _connection());
+    final held = await abortable(cancel, connection());
     if (!again) {
-      final known = connection.files[at];
+      final known = held.files[at];
       if (known != null) return known;
     }
-    final file = await connection.call(
+    final file = await held.call(
       priority,
       cancel,
       (client) => client.file(at.$1, at.$2),
     );
-    file == null ? connection.files.remove(at) : connection.files[at] = file;
+    file == null ? held.files.remove(at) : held.files[at] = file;
     return file;
   }
 
@@ -99,7 +100,7 @@ final class TelegramProvider
     Future<T> Function(TelegramClient client, TgFile file) request,
   ) async {
     try {
-      return await _call(priority, cancel, (c) => request(c, file));
+      return await call(priority, cancel, (c) => request(c, file));
     } on TelegramFailure catch (failure) {
       if (failure.kind != TelegramFailureKind.fileReferenceExpired) rethrow;
       final fresh = await _readable(locator, priority, cancel, again: true);
@@ -107,11 +108,11 @@ final class TelegramProvider
       if (fresh.documentId != file.documentId) {
         throw const TelegramFailure(TelegramFailureKind.protocol);
       }
-      return _call(priority, cancel, (c) => request(c, fresh));
+      return call(priority, cancel, (c) => request(c, fresh));
     }
   }
 
-  static Future<Result<T, SourceError>> _result<T>(
+  static Future<Result<T, SourceError>> result<T>(
     Future<T> Function() run,
   ) async {
     try {
@@ -126,15 +127,15 @@ final class TelegramProvider
   @override
   Future<Result<ConnectionResult, SourceError>> connect({
     required CancelToken cancel,
-  }) => _result(() async {
-    final connection = await abortable(cancel, _connection());
-    final user = await connection.call(
+  }) => result(() async {
+    final held = await abortable(cancel, connection());
+    final user = await held.call(
       SourcePriority.interactive,
       cancel,
       (client) => client.me(),
     );
     return ConnectionResult(
-      auth: connection.login!.auth,
+      auth: held.auth,
       account: '${user.id}',
       serverName: user.name,
     );
@@ -147,7 +148,7 @@ final class TelegramProvider
     int? endInclusive,
     SourcePriority priority = SourcePriority.playback,
     required CancelToken cancel,
-  }) => _result(() async {
+  }) => result(() async {
     if (start < 0 || endInclusive != null && endInclusive < start) {
       throw const SourceError(SourceErrorKind.protocol);
     }
@@ -174,7 +175,7 @@ final class TelegramProvider
   Future<Result<Uint8List?, SourceError>> fetchCover(
     String locator, {
     required CancelToken cancel,
-  }) => _result(() async {
+  }) => result(() async {
     const priority = SourcePriority.interactive;
     final file = await _readable(locator, priority, cancel);
     return _onFile(
@@ -193,7 +194,8 @@ final class TelegramProvider
     required CancelToken cancel,
   }) async => const Ok(null);
 
-  /// Browsing is not built yet, and the contract has no way to leave it out.
+  /// Browsing an account is not built yet, and the contract has no way to leave
+  /// it out.
   @override
   Future<Result<CloudFolderPage, SourceError>> browseFolders(
     String? folderId, {
@@ -205,7 +207,7 @@ final class TelegramProvider
   Future<Result<bool, SourceError>> mayKeep(
     String locator, {
     required CancelToken cancel,
-  }) => _result(() async {
+  }) => result(() async {
     final file = await _file(locator, SourcePriority.interactive, cancel);
     if (file == null) throw _gone;
     return !file.restricted &&
@@ -216,11 +218,11 @@ final class TelegramProvider
 
   @override
   Future<Result<void, SourceError>> signOut({required CancelToken cancel}) =>
-      _result(() async {
-        TelegramConnection? connection;
+      result(() async {
+        TelegramConnection? held;
         try {
-          final used = await abortable(cancel, _connection());
-          connection = used;
+          final used = await abortable(cancel, connection());
+          held = used;
           await used.call(
             SourcePriority.interactive,
             cancel,
@@ -230,7 +232,7 @@ final class TelegramProvider
           // A session that has already ended is signed out.
           if (failure.kind != TelegramFailureKind.loginRequired) rethrow;
         }
-        connection?.revoked();
+        held?.revoked();
         _pool.forget(_request);
       });
 
@@ -240,12 +242,12 @@ final class TelegramProvider
     final held = _held;
     _held = null;
     if (held == null) return;
-    final TelegramConnection connection;
+    final TelegramConnection used;
     try {
-      connection = await held;
+      used = await held;
     } catch (_) {
       return;
     }
-    await _pool.release(connection);
+    await _pool.release(used);
   }
 }

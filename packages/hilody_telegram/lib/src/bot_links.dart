@@ -1,0 +1,216 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:hilody_source_api/hilody_source_api.dart';
+
+import 'bot_read.dart';
+import 'connection_pool.dart';
+import 'file_name.dart';
+import 'locator.dart';
+import 'post_link.dart';
+import 'telegram_client.dart';
+import 'telegram_provider.dart';
+
+/// Why a link was not taken.
+enum ChannelRefusal {
+  badLink,
+  inviteLink,
+
+  /// Also a public channel the bot could read but was not added to.
+  notMember,
+  basicGroup,
+  notAChannel,
+
+  /// Nobody has the username, or there is no such post.
+  noSuchPost,
+}
+
+sealed class AddChannelOutcome {
+  const AddChannelOutcome();
+}
+
+final class ChannelRefused extends AddChannelOutcome {
+  const ChannelRefused(this.reason);
+  final ChannelRefusal reason;
+}
+
+/// In the list: the app adds [folderKey] to the Library under [name].
+final class ChannelAdded extends AddChannelOutcome {
+  const ChannelAdded(this.folderKey, this.name);
+  final String folderKey;
+  final String name;
+}
+
+/// A group with topics: the user picks, then [BotLinks.addTopic].
+final class ChannelTopics extends AddChannelOutcome {
+  const ChannelTopics(this.topics, {this.selected, required this.top});
+
+  /// Those that hold songs.
+  final List<ChannelAdded> topics;
+
+  /// The folder key of the topic of the link, when it is among them.
+  final String? selected;
+
+  /// The message of the link.
+  final int top;
+}
+
+/// The bot's own links: a channel to add, and the chat with its owner.
+final class OwnerLink {
+  const OwnerLink(this.url, this.owner);
+
+  /// Opens the bot; pressing Start there names the owner.
+  final Uri url;
+
+  /// Ends when the owner pressed Start, or when the call is cancelled. The
+  /// folder key of the private chat.
+  final Future<Result<String, SourceError>> owner;
+}
+
+const _refusals = {
+  TelegramFailureKind.notMember: ChannelRefusal.notMember,
+  TelegramFailureKind.basicGroup: ChannelRefusal.basicGroup,
+  TelegramFailureKind.notAChannel: ChannelRefusal.notAChannel,
+  TelegramFailureKind.notFound: ChannelRefusal.noSuchPost,
+};
+
+/// Run on the connection the account already has: a playing song goes on.
+final class BotLinks {
+  BotLinks(this._provider);
+
+  static const pollEvery = Duration(seconds: 2);
+  static const _priority = SourcePriority.interactive;
+
+  final TelegramProvider _provider;
+
+  Future<Result<AddChannelOutcome, SourceError>> addChannel(
+    String link, {
+    required CancelToken cancel,
+  }) => TelegramProvider.result(() async {
+    final TgPostLink post;
+    switch (parsePostLink(link)) {
+      case PostLinkInvite():
+        return const ChannelRefused(ChannelRefusal.inviteLink);
+      case PostLinkInvalid():
+        return const ChannelRefused(ChannelRefusal.badLink);
+      case PostLinkRead(:final link):
+        post = link;
+    }
+    final connection = await abortable(cancel, _provider.connection());
+    Future<T> call<T>(Future<T> Function(TelegramClient client) request) =>
+        connection.call(_priority, cancel, request);
+
+    final TgChat chat;
+    try {
+      chat = await call((c) => c.chatOf(post));
+    } on TelegramFailure catch (failure) {
+      final refusal = _refusals[failure.kind];
+      if (refusal == null) rethrow;
+      return ChannelRefused(refusal);
+    }
+    // A made-up message id would cost a scan millions of asks.
+    final at = await call((c) => c.messagesById(chat.id, [post.message]));
+    if (at.top != post.message) {
+      return const ChannelRefused(ChannelRefusal.noSuchPost);
+    }
+    if (!chat.forum) {
+      final key = folderKey(chat.id);
+      connection.names[key] = chat.title;
+      connection.editBot((bot) => bot.withChat(key, post.message));
+      return ChannelAdded(key, chat.title);
+    }
+
+    final found = <int>{};
+    void take(List<TgFile> files) => found.addAll([
+      for (final file in files)
+        if (songName(file) != null) file.topic,
+    ]);
+    await for (final page in readLog(
+      (since) => call((c) => c.changes(chat.id, since)),
+      const TgMark(1),
+    )) {
+      take(page.files);
+      if (page.tooLong) {
+        // shortcut: only the topics around the link are offered then.
+        take(
+          (await call((c) => c.messagesById(chat.id, idsBelow(post.message))))
+              .files,
+        );
+      }
+    }
+    final titles = found.isEmpty
+        ? const <int, String>{}
+        : await call((c) => c.topicTitles(chat.id, found.toList()..sort()));
+    final topics = [
+      for (final MapEntry(key: topic, value: title) in titles.entries)
+        ChannelAdded(folderKey(chat.id, topic), '${chat.title} – $title'),
+    ];
+    for (final topic in topics) {
+      connection.names[topic.folderKey] = topic.name;
+    }
+    final linked = post.topic ?? at.files.firstOrNull?.topic;
+    final selected = linked == null ? null : folderKey(chat.id, linked);
+    return ChannelTopics(
+      topics,
+      selected: topics.any((t) => t.folderKey == selected) ? selected : null,
+      top: post.message,
+    );
+  });
+
+  /// Puts a topic of [ChannelTopics] in the list.
+  Future<Result<void, SourceError>> addTopic(
+    ChannelAdded topic,
+    ChannelTopics of, {
+    required CancelToken cancel,
+  }) => TelegramProvider.result(() async {
+    final connection = await abortable(cancel, _provider.connection());
+    connection.editBot((bot) => bot.withChat(topic.folderKey, of.top));
+  });
+
+  /// The link names the owner of the bot. Its code is used once, and is worth
+  /// nothing once [cancel] is called: cancel when the page is left.
+  Future<Result<OwnerLink, SourceError>> linkOwner({
+    required CancelToken cancel,
+  }) => TelegramProvider.result(() async {
+    final connection = await abortable(cancel, _provider.connection());
+    final bot = await connection.call(_priority, cancel, (c) => c.me());
+    final username = bot.username;
+    if (username == null) throw const SourceError(SourceErrorKind.protocol);
+    // Before the link exists, so that no Start is missed.
+    final since = await connection.call(_priority, cancel, (c) => c.mark());
+    final random = Random.secure();
+    final code = base64Url.encode(
+      List.generate(24, (_) => random.nextInt(256)),
+    );
+    return OwnerLink(
+      Uri.https('t.me', '/$username', {'start': code}),
+      _owner(connection, code, since, cancel),
+    );
+  });
+
+  Future<Result<String, SourceError>> _owner(
+    TelegramConnection connection,
+    String code,
+    TgMark since,
+    CancelToken cancel,
+  ) => TelegramProvider.result(() async {
+    while (true) {
+      var wait = pollEvery;
+      try {
+        final found = await connection.call(
+          _priority,
+          cancel,
+          (c) => c.startedBy(code, since),
+        );
+        if (found != null) {
+          connection.editBot((b) => b.withOwner(found.id, found.message));
+          return connection.bot.ownerFolder!;
+        }
+      } on TelegramFailure catch (failure) {
+        if (failure.kind != TelegramFailureKind.rateLimited) rethrow;
+        wait = Duration(seconds: failure.seconds);
+      }
+      await connection.pause(wait, cancel);
+    }
+  });
+}

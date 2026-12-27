@@ -1,13 +1,38 @@
+import 'package:hilody_source_api/hilody_source_api.dart';
+
+import 'bot_browse.dart';
+import 'bot_links.dart';
 import 'bot_sign_in.dart';
 import 'telegram_kind.dart';
 import 'telegram_source.dart';
 
 /// A bot of the user.
 final class TelegramBotSource extends TelegramCloudSource {
-  TelegramBotSource(super.clientFactory, {super.schedule});
+  TelegramBotSource(
+    super.clientFactory, {
+    required this.ownerFolderName,
+    super.schedule,
+  });
+
+  /// "Songs sent to the bot", in the words of the app.
+  final String Function() ownerFolderName;
 
   @override
   String get kind => TelegramKind.bot;
+
+  @override
+  TelegramBotProvider open(CloudOpenRequest request) =>
+      TelegramBotProvider(pool, request, ownerFolderName);
+
+  @override
+  TelegramBotBrowse? browse(StorageProvider provider, String accountUid) =>
+      provider is TelegramBotProvider
+      ? TelegramBotBrowse(provider, accountUid)
+      : null;
+
+  /// Adding channels and naming the owner, on a provider of this source.
+  BotLinks? links(StorageProvider provider) =>
+      provider is TelegramBotProvider ? BotLinks(provider) : null;
 
   /// A new sign-in. [account] is the one being signed in again, if any.
   TelegramBotSignIn signIn({String? account}) =>

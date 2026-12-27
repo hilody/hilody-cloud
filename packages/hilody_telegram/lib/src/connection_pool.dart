@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
 
+import 'bot_state.dart';
 import 'failure_mapping.dart';
 import 'request_gate.dart';
 import 'telegram_client.dart';
@@ -34,11 +35,28 @@ Future<T> abortable<T>(CancelToken cancel, Future<T> future) {
   return done.future;
 }
 
+/// A stored login in its two parts: the session, which only the client reads
+/// and writes, and what a bot source keeps beside it.
+(TelegramLogin, BotState?) _split(Map<String, Object?> auth) => (
+  TelegramLogin({...auth}..remove(BotState.field)),
+  BotState.fromJson(auth[BotState.field]),
+);
+
+/// The one place where the two parts are put together again.
+Map<String, Object?> _merge(TelegramLogin session, BotState? bot) => {
+  ...session.auth,
+  if (bot != null) BotState.field: bot.toJson(),
+};
+
 /// The newest login of a key, and the writes of it to the keyring.
 final class _Saved {
-  _Saved(this.latest);
-  TelegramLogin latest;
-  bool written = false;
+  _Saved(this.session, this.bot);
+  TelegramLogin session;
+  BotState? bot;
+
+  /// Goes up at every change; [written] is the last one the keyring took.
+  int version = 0;
+  int written = 0;
   Future<void> writes = Future.value();
 }
 
@@ -84,14 +102,19 @@ final class ConnectionPool {
     // Another opening may have made it while this one read.
     found = _shared[key];
     if (found != null) return found.._take();
+    final (session, bot) = _split(auth);
+    final saved = key == null
+        ? null
+        : _logins.putIfAbsent(key, () => _Saved(session, bot));
     final connection = TelegramConnection._(
       this,
       key,
       store,
-      _logins[key]?.latest ?? TelegramLogin(auth),
+      saved?.session ?? session,
     ).._take();
+    connection._bot = bot;
     // A check opened from what the keyring holds has this key too.
-    connection._seen.add(jsonEncode(auth));
+    connection._see(session);
     if (key != null) _shared[key] = connection;
     _open.add(connection);
     connection._start();
@@ -177,6 +200,19 @@ final class TelegramConnection {
 
   /// Null only for a sign-in that has not signed in.
   TelegramLogin? get login => _login;
+
+  /// The part of the login of a connection without a key.
+  BotState? _bot;
+
+  BotState get bot => _pool._logins[_key]?.bot ?? _bot ?? const BotState();
+
+  /// The whole login, as the keyring keeps it.
+  Map<String, Object?> get auth =>
+      _merge(_login!, _pool._logins[_key]?.bot ?? _bot);
+
+  /// The names of the folders asked for on this connection, by folder key.
+  final names = <String, String>{};
+
   int _users = 0;
 
   /// No new user; says nothing about the client, see [_closed].
@@ -211,7 +247,7 @@ final class TelegramConnection {
           throw const TelegramFailure(TelegramFailureKind.closed);
         }
         // It may have changed while this one waited.
-        _login = _pool._logins[_key]?.latest ?? _login;
+        _login = _pool._logins[_key]?.session ?? _login;
         _see(_login);
         _changes = client.loginChanges.listen(_changed);
         _opened = true;
@@ -254,7 +290,8 @@ final class TelegramConnection {
     );
   }
 
-  void _changed(TelegramLogin login) {
+  void _changed(TelegramLogin changed) {
+    final (login, _) = _split(changed.auth);
     _login = login;
     final form = jsonEncode(login.auth);
     // One still waiting has this key too: a later opening must see that.
@@ -265,10 +302,29 @@ final class TelegramConnection {
     _seen.add(form);
     final key = _key;
     if (key == null || _store == null || _signedOut) return;
-    (_pool._logins[key] ??= _Saved(login))
-      ..latest = login
-      ..written = false;
-    _save ??= _pool._schedule(ConnectionPool.saveDelay, _write);
+    final saved = _pool._logins[key] ??= _Saved(login, _bot);
+    saved.session = login;
+    _later(saved);
+  }
+
+  /// Changes what a bot keeps beside its session. Nothing waits for the keyring.
+  void editBot(BotState Function(BotState bot) edit) {
+    if (_signedOut) return;
+    final before = bot;
+    final after = edit(before);
+    if (identical(after, before)) return;
+    _bot = after;
+    final saved = _pool._logins[_key];
+    if (saved == null) return;
+    saved.bot = after;
+    _later(saved);
+  }
+
+  void _later(_Saved saved) {
+    saved.version++;
+    if (_store != null) {
+      _save ??= _pool._schedule(ConnectionPool.saveDelay, _write);
+    }
   }
 
   /// Nothing waits for the keyring: the app may be waiting for this source
@@ -279,18 +335,20 @@ final class TelegramConnection {
     final key = _key;
     final store = _store;
     final saved = _pool._logins[key];
-    if (key == null || store == null || saved == null || saved.written) return;
-    final login = saved.latest;
+    if (key == null || store == null || saved == null) return;
+    final version = saved.version;
+    if (saved.written == version) return;
+    final auth = _merge(saved.session, saved.bot);
     saved.writes = saved.writes.then((_) async {
       // A newer one, or a sign-out, came while this one waited its turn.
       if (_pool._logins[key] != saved ||
-          !identical(saved.latest, login) ||
-          saved.written) {
+          saved.version != version ||
+          saved.written == version) {
         return;
       }
       try {
-        await store.write(login.auth);
-        if (identical(saved.latest, login)) saved.written = true;
+        await store.write(auth);
+        saved.written = version;
       } catch (_) {
         // Kept in memory and written again after the next change.
       }
@@ -365,13 +423,14 @@ final class TelegramConnection {
             throw failure;
           }
           waited = true;
-          await _pause(Duration(seconds: failure.seconds), cancel);
+          await pause(Duration(seconds: failure.seconds), cancel);
         }
       }
     }),
   );
 
-  Future<void> _pause(Duration delay, CancelToken cancel) async {
+  /// Waits [delay] by the clock of the pool.
+  Future<void> pause(Duration delay, CancelToken cancel) async {
     final over = Completer<void>();
     final timer = _pool._schedule(delay, over.complete);
     try {
