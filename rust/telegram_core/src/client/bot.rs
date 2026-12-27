@@ -1,0 +1,365 @@
+//! What a bot reads.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use grammers_tl_types as tl;
+use grammers_tl_types::functions as f;
+
+use super::account::id_of;
+use super::convert::{self, Facts, Rules};
+use super::types::{ChatId, ChatKind, TgChanges, TgChat, TgFile, TgIdPage, TgMark, TgOwner};
+use super::{Client, Failure, FailureKind};
+use crate::bot::{self, Refused};
+use crate::error::TgError;
+use crate::links;
+use crate::log::{self, State};
+
+/// Ids or channels in one request.
+const MOST: usize = 100;
+/// Pages of the private box looked through for a `/start`.
+const PAGES: usize = 20;
+
+/// A channel a bot can no longer open is gone to it, whatever the hash.
+fn gone(error: TgError) -> Failure {
+    match error {
+        TgError::PeerInvalid => Failure::of(FailureKind::NotFound),
+        other => other.into(),
+    }
+}
+
+/// The messages and ids that left the private box since a mark.
+struct Box_ {
+    messages: Vec<tl::enums::Message>,
+    updates: Vec<tl::enums::Update>,
+    chats: Vec<tl::enums::Chat>,
+    next: TgMark,
+    done: bool,
+    too_long: bool,
+}
+
+fn mark_of(state: tl::enums::updates::State) -> TgMark {
+    let tl::enums::updates::State::State(state) = state;
+    TgMark {
+        pts: state.pts,
+        qts: state.qts,
+        date: state.date,
+    }
+}
+
+impl Client {
+    /// The channel or supergroup of a link, which the bot must belong to: by
+    /// username, or by the id of a private one.
+    pub async fn chat_of(
+        &self,
+        username: Option<&str>,
+        channel: Option<i64>,
+    ) -> Result<TgChat, Failure> {
+        self.run(async {
+            let chat = match (username, channel) {
+                (Some(name), _) => links::Chat::Username(name.to_owned()),
+                (None, Some(id)) => links::Chat::Id(id),
+                (None, None) => return Err(TgError::NotAllowed.into()),
+            };
+            let link = self.signed_in()?;
+            let found = match bot::resolve(&link.connection, &chat).await {
+                Err(TgError::Rpc { name, .. })
+                    if name == "USERNAME_NOT_OCCUPIED" || name == "USERNAME_INVALID" =>
+                {
+                    return Err(Failure::of(FailureKind::NotFound))
+                }
+                found => found?,
+            };
+            let joined = found.map_err(|refused| {
+                Failure::of(match refused {
+                    Refused::NotMember => FailureKind::NotMember,
+                    Refused::Group => FailureKind::BasicGroup,
+                    Refused::NotAChannel => FailureKind::NotAChannel,
+                })
+            })?;
+            let id = ChatId {
+                kind: ChatKind::Channel,
+                id: joined.channel.id,
+            };
+            self.remember([(id, joined.channel.access_hash)]);
+            Ok(TgChat {
+                id,
+                title: joined.title,
+                forum: joined.forum,
+                access_hash: joined.channel.access_hash,
+                restriction: Rules::default().restriction(&joined.restriction),
+                supergroup: joined.group,
+            })
+        })
+        .await
+    }
+
+    /// Those of `chats` the bot still sees. One request, unless a channel it
+    /// left spoils the batch: then the batch is halved until that one is alone.
+    pub async fn channels(&self, chats: &[ChatId]) -> Result<Vec<TgChat>, Failure> {
+        self.run(async {
+            let link = self.signed_in()?;
+            let mut asked = Vec::new();
+            for &chat in chats {
+                asked.push(self.channel(chat)?);
+            }
+            let mut batches: VecDeque<Vec<bot::Channel>> =
+                asked.chunks(MOST).map(<[_]>::to_vec).collect();
+            let mut seen = Vec::new();
+            while let Some(mut batch) = batches.pop_front() {
+                let request = f::channels::GetChannels {
+                    id: batch.iter().copied().map(bot::input).collect(),
+                };
+                let found = match link.connection.invoke(None, &request).await {
+                    Ok(tl::enums::messages::Chats::Chats(found)) => found.chats,
+                    Ok(tl::enums::messages::Chats::Slice(found)) => found.chats,
+                    Err(TgError::NotFound | TgError::PeerInvalid) => {
+                        if batch.len() > 1 {
+                            let rest = batch.split_off(batch.len() / 2);
+                            batches.push_front(rest);
+                            batches.push_front(batch);
+                        }
+                        continue;
+                    }
+                    Err(error) => return Err(error.into()),
+                };
+                seen.extend(found.iter().filter_map(|chat| match chat {
+                    tl::enums::Chat::Channel(c) if !c.left => {
+                        Some(convert::channel(&Rules::default(), c))
+                    }
+                    _ => None,
+                }));
+            }
+            self.remember(seen.iter().map(|chat| (chat.id, chat.access_hash)));
+            Ok(seen)
+        })
+        .await
+    }
+
+    /// At most 100 ids. In the private chat of a user only its messages are
+    /// files, while every message counts for the `top` of the page.
+    pub async fn messages_by_id(&self, chat: ChatId, ids: &[i32]) -> Result<TgIdPage, Failure> {
+        self.run(async {
+            if ids.len() > MOST {
+                return Err(TgError::NotAllowed.into());
+            }
+            let found = self.by_ids(chat, ids).await?;
+            let facts = convert::facts(&Rules::default(), &found.chats, chat);
+            let mut wanted = ids.to_vec();
+            let mut page = TgIdPage {
+                files: Vec::new(),
+                answered: 0,
+                top: 0,
+            };
+            for message in &found.messages {
+                let id = id_of(message);
+                let Some(at) = wanted.iter().position(|&w| w == id) else {
+                    continue;
+                };
+                wanted.swap_remove(at);
+                page.answered += 1;
+                if !matches!(message, tl::enums::Message::Empty(_)) {
+                    page.top = page.top.max(id);
+                }
+                page.files.extend(
+                    convert::file(&Rules::default(), &facts, message)
+                        .filter(|file| file.chat == chat),
+                );
+            }
+            Ok(page)
+        })
+        .await
+    }
+
+    /// Where the change log of `channel` stands now; without one, the box of the
+    /// private chats.
+    pub async fn mark(&self, channel: Option<ChatId>) -> Result<TgMark, Failure> {
+        self.run(async {
+            let link = self.signed_in()?;
+            let Some(chat) = channel else {
+                let request = f::updates::GetState {};
+                return Ok(mark_of(link.connection.invoke(None, &request).await?));
+            };
+            let request = f::channels::GetFullChannel {
+                channel: bot::input(self.channel(chat)?),
+            };
+            let tl::enums::messages::ChatFull::Full(found) =
+                link.connection.invoke(None, &request).await.map_err(gone)?;
+            let facts = convert::facts(&Rules::default(), &found.chats, chat);
+            if facts.gone || facts.left {
+                return Err(Failure::of(FailureKind::NotFound));
+            }
+            let tl::enums::ChatFull::ChannelFull(full) = found.full_chat else {
+                return Err(TgError::Protocol.into());
+            };
+            Ok(TgMark {
+                pts: full.pts,
+                ..TgMark::default()
+            })
+        })
+        .await
+    }
+
+    /// The next part of the change log of a channel. A private chat has none of
+    /// its own: the box holds the messages of every person.
+    pub async fn changes(&self, chat: ChatId, since: TgMark) -> Result<TgChanges, Failure> {
+        self.run(async {
+            if chat.kind == ChatKind::User {
+                return self.box_changes(since).await;
+            }
+            let link = self.signed_in()?;
+            let page = log::read_page(&link.connection, self.channel(chat)?, since.pts, false)
+                .await
+                .map_err(gone)?;
+            let facts = convert::facts(&Rules::default(), &page.chats, chat);
+            Ok(TgChanges {
+                files: files_in(&facts, page.added.iter().chain(&page.edited), |id| {
+                    id == chat
+                }),
+                next: TgMark {
+                    pts: page.pts,
+                    ..TgMark::default()
+                },
+                done: page.state == State::End,
+                too_long: page.state == State::Lost,
+                deleted: page.deleted,
+            })
+        })
+        .await
+    }
+
+    async fn box_page(&self, since: TgMark) -> Result<Box_, Failure> {
+        use tl::enums::updates::Difference;
+        let link = self.signed_in()?;
+        let request = f::updates::GetDifference {
+            pts: since.pts,
+            pts_limit: None,
+            pts_total_limit: None,
+            date: since.date,
+            qts: since.qts,
+            qts_limit: None,
+        };
+        let empty = |next, done, too_long| Box_ {
+            messages: Vec::new(),
+            updates: Vec::new(),
+            chats: Vec::new(),
+            next,
+            done,
+            too_long,
+        };
+        Ok(match link.connection.invoke(None, &request).await? {
+            Difference::Empty(e) => empty(
+                TgMark {
+                    date: e.date,
+                    ..since
+                },
+                true,
+                false,
+            ),
+            Difference::Difference(d) => Box_ {
+                messages: d.new_messages,
+                updates: d.other_updates,
+                chats: d.chats,
+                next: mark_of(d.state),
+                done: true,
+                too_long: false,
+            },
+            Difference::Slice(d) => {
+                let next = mark_of(d.intermediate_state);
+                if next == since {
+                    return Err(TgError::Protocol.into());
+                }
+                Box_ {
+                    messages: d.new_messages,
+                    updates: d.other_updates,
+                    chats: d.chats,
+                    next,
+                    done: false,
+                    too_long: false,
+                }
+            }
+            Difference::TooLong(d) => empty(
+                TgMark {
+                    pts: d.pts,
+                    ..since
+                },
+                false,
+                true,
+            ),
+        })
+    }
+
+    async fn box_changes(&self, since: TgMark) -> Result<TgChanges, Failure> {
+        let page = self.box_page(since).await?;
+        let mut edited = Vec::new();
+        let mut deleted = Vec::new();
+        for update in page.updates {
+            match update {
+                tl::enums::Update::EditMessage(u) => edited.push(u.message),
+                tl::enums::Update::DeleteMessages(u) => deleted.extend(u.messages),
+                _ => {}
+            }
+        }
+        let facts = convert::facts(
+            &Rules::default(),
+            &page.chats,
+            ChatId {
+                kind: ChatKind::User,
+                id: 0,
+            },
+        );
+        Ok(TgChanges {
+            files: files_in(&facts, page.messages.iter().chain(&edited), |chat| {
+                chat.kind == ChatKind::User
+            }),
+            deleted,
+            next: page.next,
+            done: page.done,
+            too_long: page.too_long,
+        })
+    }
+
+    /// The first `/start <code>` sent to the bot after `since`, if any.
+    pub async fn started_by(&self, code: &str, since: TgMark) -> Result<Option<TgOwner>, Failure> {
+        self.run(async {
+            let mut since = since;
+            for _ in 0..PAGES {
+                let page = self.box_page(since).await?;
+                if let Some((id, message)) = bot::start_owner(&page.messages, code) {
+                    return Ok(Some(TgOwner { id, message }));
+                }
+                if page.done || page.too_long {
+                    break;
+                }
+                since = page.next;
+            }
+            Ok(None)
+        })
+        .await
+    }
+
+    /// The titles of the forum topics the server still knows.
+    pub async fn topic_titles(
+        &self,
+        chat: ChatId,
+        topics: Vec<i32>,
+    ) -> Result<BTreeMap<i32, String>, Failure> {
+        self.run(async {
+            let link = self.signed_in()?;
+            bot::topic_titles(&link.connection, self.channel(chat)?, topics)
+                .await
+                .map_err(gone)
+        })
+        .await
+    }
+}
+
+fn files_in<'a>(
+    facts: &Facts,
+    messages: impl Iterator<Item = &'a tl::enums::Message>,
+    wanted: impl Fn(ChatId) -> bool,
+) -> Vec<TgFile> {
+    messages
+        .filter_map(|message| convert::file(&Rules::default(), facts, message))
+        .filter(|file| wanted(file.chat))
+        .collect()
+}
