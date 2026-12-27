@@ -37,9 +37,14 @@ final class ChannelRefused extends AddChannelOutcome {
 
 /// In the list: the app adds [folderKey] to the Library under [name].
 final class ChannelAdded extends AddChannelOutcome {
-  const ChannelAdded(this.folderKey, this.name, {this.songs});
+  const ChannelAdded(this.folderKey, this.name, {this.topic, this.songs});
   final String folderKey;
+
+  /// Of a topic, the group's name before the topic's own.
   final String name;
+
+  /// The own name of a topic of [ChannelTopics].
+  final String? topic;
 
   /// Of a topic of [ChannelTopics]. Null when not known: the log no longer
   /// reaches back, or the chat was added without being read.
@@ -48,7 +53,15 @@ final class ChannelAdded extends AddChannelOutcome {
 
 /// A group with topics: the user picks, then [BotLinks.addTopic].
 final class ChannelTopics extends AddChannelOutcome {
-  const ChannelTopics(this.topics, {this.selected, required this.top});
+  const ChannelTopics(
+    this.group,
+    this.topics, {
+    this.selected,
+    required this.top,
+  });
+
+  /// The name of the group.
+  final String group;
 
   /// Those that hold songs, the most songs first; by topic id when the songs
   /// are not known.
@@ -96,11 +109,12 @@ final class BotLinks {
 
   final TelegramProvider _provider;
 
-  /// [onRead] is called while a group with topics is read, with the entries of
-  /// its log read so far (messages, edits, removals) and the songs among them.
+  /// [onRead] is called while a group with topics is read, with its name, the
+  /// entries of its log read so far (messages, edits, removals) and the songs
+  /// among them.
   Future<Result<AddChannelOutcome, SourceError>> addChannel(
     String link, {
-    void Function(int messages, int songs)? onRead,
+    void Function(String group, int messages, int songs)? onRead,
     required CancelToken cancel,
   }) => TelegramProvider.result(() async {
     final TgPostLink post;
@@ -163,7 +177,7 @@ final class BotLinks {
                 .files,
           );
         } else {
-          onRead?.call(page.next.pts - 1, songs.length);
+          onRead?.call(chat.title, page.next.pts - 1, songs.length);
         }
       }
       final counts = <int, int>{};
@@ -185,6 +199,7 @@ final class BotLinks {
           ChannelAdded(
             folderKey(chat.id, topic),
             '${chat.title} – ${titles[topic]}',
+            topic: titles[topic],
             songs: whole ? counts[topic] : null,
           ),
       ];
@@ -194,6 +209,7 @@ final class BotLinks {
       final linked = post.topic ?? at.files.firstOrNull?.topic;
       final selected = linked == null ? null : folderKey(chat.id, linked);
       return ChannelTopics(
+        chat.title,
         topics,
         selected: topics.any((t) => t.folderKey == selected) ? selected : null,
         top: post.message,
