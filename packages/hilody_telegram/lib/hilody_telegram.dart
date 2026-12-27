@@ -1,6 +1,9 @@
-/// The kinds of the two Telegram sources. The app stores them with every
-/// account, so they never change.
-abstract final class TelegramKind {
-  static const bot = 'telegram_bot';
-  static const account = 'telegram';
-}
+/// The two Telegram sources. The connection library comes in through
+/// [TelegramClient], so nothing here needs it.
+library;
+
+export 'src/connection_pool.dart' show TelegramSchedule;
+export 'src/telegram_bot_source.dart';
+export 'src/telegram_client.dart';
+export 'src/telegram_kind.dart';
+export 'src/telegram_source.dart';
