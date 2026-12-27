@@ -186,15 +186,7 @@ final class TelegramBotBrowse implements FolderCloudBrowse {
       folders: const [],
       files: [
         for (final (file, locator) in page.items)
-          CloudSongItem(
-            accountUid: _accountUid,
-            locator: locator,
-            relPath: '',
-            // As a scan has it, so that the two name one song.
-            revision: encodeRemoteRevision(remoteEntry(file, locator)),
-            sizeBytes: file.size,
-            sidecarsListed: true,
-          ),
+          songItem(_accountUid, file, locator),
       ],
       nextPageToken: page.nextPageToken,
     );

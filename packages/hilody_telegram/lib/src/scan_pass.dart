@@ -55,6 +55,18 @@ RemoteEntry remoteEntry(TgFile file, String locator) => RemoteEntry(
   duration: file.duration,
 );
 
+/// What browsing says about [file].
+CloudSongItem songItem(String accountUid, TgFile file, String locator) =>
+    CloudSongItem(
+      accountUid: accountUid,
+      locator: locator,
+      relPath: '',
+      // As a scan has it, so that the two name one song.
+      revision: encodeRemoteRevision(remoteEntry(file, locator)),
+      sizeBytes: file.size,
+      sidecarsListed: true,
+    );
+
 /// Where the scan of one folder stands: the text of its scan node.
 abstract base class ChatNode {
   ChatNode(this.at);
@@ -161,7 +173,7 @@ base mixin ChatScan<N extends ChatNode, F extends ChatFolder<N>>
     TelegramConnection held,
     CancelToken cancel,
     Future<T> Function(TelegramClient client) request,
-  ) => held.call(scanPriority, cancel, request, paced: true);
+  ) => onChat(held, scanPriority, cancel, request, paced: true);
 
   @override
   Stream<ScanBatch> listAll(
@@ -344,6 +356,7 @@ base mixin ChatScan<N extends ChatNode, F extends ChatFolder<N>>
   /// an answer about it cannot be read.
   bool ofChat(TelegramFailure failure) =>
       failure.kind == TelegramFailureKind.notFound ||
+      failure.kind == TelegramFailureKind.chatUnknown ||
       failure.kind == TelegramFailureKind.protocol;
 
   /// Reading tags takes a whole hundred of messages in one request, shared by
