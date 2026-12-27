@@ -47,6 +47,11 @@ const TOKEN: &str = "1:abcdefghijklmnopqrstuvwxyz012345";
 type Delivered = Arc<Mutex<Vec<Vec<u8>>>>;
 
 fn client_on(dcs: Vec<DcOption>) -> (Arc<Client>, Delivered) {
+    client_within(dcs, Duration::from_secs(8))
+}
+
+/// A client whose calls get `total`, one attempt 4 s of it.
+fn client_within(dcs: Vec<DcOption>, total: Duration) -> (Arc<Client>, Delivered) {
     let delivered = Delivered::default();
     let sink = Arc::clone(&delivered);
     let config = Config {
@@ -55,7 +60,7 @@ fn client_on(dcs: Vec<DcOption>) -> (Arc<Client>, Delivered) {
         api_hash: HASH.into(),
         limits: Limits {
             request: Duration::from_secs(4),
-            total: Duration::from_secs(8),
+            total,
             close: Duration::from_millis(400),
         },
         dcs,
@@ -1183,6 +1188,33 @@ async fn a_bot_sign_in_without_an_answer_can_still_be_taken_back() {
     assert_eq!((server.count(BOT), server.count(OUT)), (1, 1));
     assert_eq!(client.cancel_sign_in().await, Ok(false));
     assert!(delivered.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bot_token_sent_again_first_takes_the_lost_sign_in_back() {
+    // What the lost session answers to the sign-out, and what is left of it.
+    for (out, left_open) in [
+        (rpc_error("AUTH_KEY_UNREGISTERED"), false),
+        (rpc_error("SOMETHING_NEW"), true),
+        (None, true),
+    ] {
+        let server = Server::new();
+        server.hang_up(BOT);
+        server.on(BOT, signed_in());
+        server.on(OUT, out);
+        // A second is what an attempt leaves for the sign-out.
+        let (client, _) = client_within(server.dcs(), Duration::from_secs(5));
+        let lost = client.sign_in_bot(TOKEN.into()).await;
+        assert_eq!(kind(lost), Some(FailureKind::Network));
+        let started = tokio::time::Instant::now();
+        let step = client.sign_in_bot(TOKEN.into()).await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(matches!(step, SignInStep::Done { .. }));
+        assert_eq!((server.count(BOT), server.count(OUT)), (2, 1));
+        assert_eq!(client.cancel_sign_in().await, Ok(left_open));
+        assert_eq!(client.cancel_sign_in().await, Ok(false));
+        assert_eq!(server.count(OUT), 1);
+    }
 }
 
 /// A place of the box that was never read has no date.

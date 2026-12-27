@@ -3,13 +3,14 @@
 use std::mem::take;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 
 use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
 use tokio::sync::MutexGuard;
 
 use super::types::{CodeKind, CodeVia, SignInStep, TgUser};
-use super::{convert, locked, Client, Failure, FailureKind};
+use super::{convert, locked, Client, Failure, FailureKind, Link};
 use crate::bot::{is_bot_token, wipe};
 use crate::error::TgError;
 use crate::files::FileError;
@@ -56,10 +57,16 @@ impl Client {
     }
 
     async fn import_bot(&self, mut token: Secret) -> Result<SignInStep, Failure> {
-        // Left by a call that was dropped or got no answer.
-        let old = locked(&self.pending).take();
+        // Left by a call that was dropped or got no answer. It stays in place
+        // until it is dealt with, for `close` and `cancel_sign_in` to find.
+        let old = locked(&self.pending).clone();
         if let Some(old) = old {
-            old.connection.shutdown().await;
+            // What one attempt of the new sign-in leaves of the call's time.
+            let limits = self.config.limits;
+            let limit = limits.total.saturating_sub(limits.request);
+            if !self.take_back(&old, limit).await {
+                self.left_open.store(true, Ordering::SeqCst);
+            }
         }
         let link = self.link(None).map_err(|_| TgError::SessionStore)?;
         self.install(&self.pending, Arc::clone(&link))?;
@@ -215,6 +222,17 @@ impl Client {
         })
     }
 
+    /// Signs out and closes the pending connection, whose answer may have been
+    /// lost. `false`: its session may still be open.
+    async fn take_back(&self, link: &Link, limit: Duration) -> bool {
+        let logout = f::auth::LogOut {};
+        let answer = tokio::time::timeout(limit, link.connection.invoke(None, &logout)).await;
+        link.connection.shutdown().await;
+        *locked(&self.pending) = None;
+        // A key that never got in is refused, which is as good.
+        matches!(answer, Ok(Ok(_) | Err(TgError::LoginRequired(_))))
+    }
+
     /// Gives the sign-in up; a session already answered as done stays. `true`: a
     /// session may still be open at Telegram, under Devices.
     pub async fn cancel_sign_in(&self) -> Result<bool, Failure> {
@@ -230,12 +248,9 @@ impl Client {
         }
         let pending = locked(&self.pending).clone();
         if let Some(link) = pending {
-            // The answer to the token may have been lost.
-            let answer = link.connection.invoke(None, &f::auth::LogOut {}).await;
-            open |= !matches!(answer, Ok(_) | Err(TgError::LoginRequired(_)));
-            link.connection.shutdown().await;
-            *locked(&self.pending) = None;
+            open |= !self.take_back(&link, self.config.limits.total).await;
         }
+        open |= self.left_open.swap(false, Ordering::SeqCst);
         Ok(open)
     }
 }

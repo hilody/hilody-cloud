@@ -66,6 +66,8 @@ pub struct Client {
     link: Mutex<Option<Arc<Link>>>,
     /// The connection a bot is signing in on.
     pending: Mutex<Option<Arc<Link>>>,
+    /// A bot sign-in that was given up for a new one may still be signed in.
+    left_open: AtomicBool,
     /// Held by the one call of an account sign-in that runs.
     signing: AsyncMutex<Option<Login>>,
     hashes: Mutex<HashMap<ChatId, i64>>,
@@ -103,6 +105,7 @@ impl Client {
             cancels: watch::Sender::new(0),
             link: Mutex::default(),
             pending: Mutex::default(),
+            left_open: AtomicBool::default(),
             signing: AsyncMutex::default(),
             hashes: Mutex::default(),
             forbidden: Mutex::default(),
