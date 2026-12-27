@@ -161,10 +161,105 @@ void main() {
       final found = await add('t.me/c/8/5') as ChannelTopics;
       expect([for (final t in found.topics) t.folderKey], ['c8.3']);
       expect(found.selected, 'c8.3');
+      // A part of the log was read: no number is better than a wrong one.
+      expect(found.topics.single.songs, isNull);
+    });
+
+    void forum() => rig.telegram
+      ..join(other, 'Fake group', forum: true)
+      ..topics[(other, 1)] = 'General'
+      ..topics[(other, 3)] = 'Rock';
+
+    test('a topic counts its songs, edited once and removed not at all, the '
+        'most first', () async {
+      forum();
+      for (var id = 1; id <= 4; id++) {
+        song(id, chat: other);
+      }
+      song(5, chat: other, topic: 3);
+      for (var id = 6; id <= 150; id++) {
+        rig.telegram.say(other, id);
+      }
+      song(151, chat: other, topic: 3);
+      song(152, chat: other, topic: 3);
+
+      // Changed once the first page is read, so on a later page of the log.
+      var changed = false;
+      final found = unwrap(
+        await links().addChannel(
+          't.me/c/8/151',
+          onRead: (_, _) {
+            if (changed) return;
+            changed = true;
+            song(1, chat: other, name: 'edited.mp3');
+            song(2, chat: other, name: 'a.pdf', mime: 'application/pdf');
+            rig.telegram.delete(other, 3);
+          },
+          cancel: cancel,
+        ),
+      ) as ChannelTopics;
+      expect(
+        [for (final t in found.topics) (t.folderKey, t.songs)],
+        [('c8.3', 3), ('c8.1', 2)],
+      );
+    });
+
+    test('says how far it has read a group, page by page', () async {
+      forum();
+      song(1, chat: other);
+      for (var id = 2; id <= 150; id++) {
+        rig.telegram.say(other, id);
+      }
+      song(151, chat: other, topic: 3);
+      final read = <(int, int)>[];
+      unwrap(
+        await links().addChannel(
+          't.me/c/8/151',
+          onRead: (messages, songs) => read.add((messages, songs)),
+          cancel: cancel,
+        ),
+      );
+      expect(read, [(100, 1), (151, 2)]);
+    });
+
+    test('a failure while reading a group is not one of the link', () async {
+      forum();
+      song(1, chat: other);
+      const down = TelegramFailure(TelegramFailureKind.network);
+      for (final method in ['changes', 'topicTitles']) {
+        rig.telegram.failures[method] = [down];
+        final outcome = await add('t.me/c/8/1') as ChannelUnread;
+        expect(
+          (outcome.name, outcome.error.kind),
+          ('Fake group', SourceErrorKind.unreachable),
+        );
+      }
+      // Before the group is read.
+      rig.telegram.failures['chatOf'] = [down];
+      final early = await links().addChannel('t.me/c/8/1', cancel: cancel);
+      expect(errorOf(early).kind, SourceErrorKind.unreachable);
+      // A login that ended is not a group to try again.
+      rig.telegram.failures['changes'] = [
+        const TelegramFailure(TelegramFailureKind.loginRequired),
+      ];
+      final out = await links().addChannel('t.me/c/8/1', cancel: cancel);
+      expect(errorOf(out).kind, SourceErrorKind.authFailed);
     });
   });
 
   group('the owner', () {
+    test(
+      'the username of the bot is told without a link, and asked once',
+      () async {
+        unwrap(await provider.connect(cancel: cancel));
+        for (var i = 0; i < 2; i++) {
+          expect(unwrap(await links().username(cancel: cancel)), 'fake_bot');
+        }
+        expect(rig.telegram.count('me'), 1);
+        expect(rig.telegram.count('mark'), 0);
+      },
+    );
+
     test('is who sends the code of the link, after the mark', () async {
       // Sent before the link was made: never looked at.
       rig.telegram.start(66, '/start early', 1);

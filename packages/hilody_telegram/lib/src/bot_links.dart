@@ -5,6 +5,7 @@ import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'bot_read.dart';
 import 'connection_pool.dart';
+import 'failure_mapping.dart';
 import 'file_name.dart';
 import 'locator.dart';
 import 'post_link.dart';
@@ -36,16 +37,21 @@ final class ChannelRefused extends AddChannelOutcome {
 
 /// In the list: the app adds [folderKey] to the Library under [name].
 final class ChannelAdded extends AddChannelOutcome {
-  const ChannelAdded(this.folderKey, this.name);
+  const ChannelAdded(this.folderKey, this.name, {this.songs});
   final String folderKey;
   final String name;
+
+  /// Of a topic of [ChannelTopics]. Null when not known: the log no longer
+  /// reaches back, or the chat was added without being read.
+  final int? songs;
 }
 
 /// A group with topics: the user picks, then [BotLinks.addTopic].
 final class ChannelTopics extends AddChannelOutcome {
   const ChannelTopics(this.topics, {this.selected, required this.top});
 
-  /// Those that hold songs.
+  /// Those that hold songs, the most songs first; by topic id when the songs
+  /// are not known.
   final List<ChannelAdded> topics;
 
   /// The folder key of the topic of the link, when it is among them.
@@ -53,6 +59,13 @@ final class ChannelTopics extends AddChannelOutcome {
 
   /// The message of the link.
   final int top;
+}
+
+/// A group with topics that was not read to its end: the link is good.
+final class ChannelUnread extends AddChannelOutcome {
+  const ChannelUnread(this.name, this.error);
+  final String name;
+  final SourceError error;
 }
 
 /// The bot's own links: a channel to add, and the chat with its owner.
@@ -83,8 +96,11 @@ final class BotLinks {
 
   final TelegramProvider _provider;
 
+  /// [onRead] is called while a group with topics is read, with the entries of
+  /// its log read so far (messages, edits, removals) and the songs among them.
   Future<Result<AddChannelOutcome, SourceError>> addChannel(
     String link, {
+    void Function(int messages, int songs)? onRead,
     required CancelToken cancel,
   }) => TelegramProvider.result(() async {
     final TgPostLink post;
@@ -120,41 +136,76 @@ final class BotLinks {
       return ChannelAdded(key, chat.title);
     }
 
-    final found = <int>{};
-    void take(List<TgFile> files) => found.addAll([
-      for (final file in files)
-        if (songName(file) != null) file.topic,
-    ]);
-    await for (final page in readLog(
-      (since) => call((c) => c.changes(chat.id, since)),
-      const TgMark(1),
-    )) {
-      take(page.files);
-      if (page.tooLong) {
-        // shortcut: only the topics around the link are offered then.
-        take(
-          (await call((c) => c.messagesById(chat.id, idsBelow(post.message))))
-              .files,
-        );
+    try {
+      // The topic of each song, by message: edited, it counts once.
+      final songs = <int, int>{};
+      void take(List<TgFile> files) {
+        for (final file in files) {
+          if (file.chat != chat.id) continue;
+          songName(file) == null
+              ? songs.remove(file.message)
+              : songs[file.message] = file.topic;
+        }
       }
+
+      var whole = true;
+      await for (final page in readLog(
+        (since) => call((c) => c.changes(chat.id, since)),
+        const TgMark(1),
+      )) {
+        take(page.files);
+        page.deleted.forEach(songs.remove);
+        if (page.tooLong) {
+          whole = false;
+          // shortcut: only the topics around the link are offered then.
+          take(
+            (await call((c) => c.messagesById(chat.id, idsBelow(post.message))))
+                .files,
+          );
+        } else {
+          onRead?.call(page.next.pts - 1, songs.length);
+        }
+      }
+      final counts = <int, int>{};
+      for (final topic in songs.values) {
+        counts[topic] = (counts[topic] ?? 0) + 1;
+      }
+      final titles = counts.isEmpty
+          ? const <int, String>{}
+          : await call(
+              (c) => c.topicTitles(chat.id, counts.keys.toList()..sort()),
+            );
+      final ids = titles.keys.toList()
+        ..sort((a, b) {
+          final more = whole ? counts[b]!.compareTo(counts[a]!) : 0;
+          return more != 0 ? more : a.compareTo(b);
+        });
+      final topics = [
+        for (final topic in ids)
+          ChannelAdded(
+            folderKey(chat.id, topic),
+            '${chat.title} – ${titles[topic]}',
+            songs: whole ? counts[topic] : null,
+          ),
+      ];
+      for (final topic in topics) {
+        connection.names[topic.folderKey] = topic.name;
+      }
+      final linked = post.topic ?? at.files.firstOrNull?.topic;
+      final selected = linked == null ? null : folderKey(chat.id, linked);
+      return ChannelTopics(
+        topics,
+        selected: topics.any((t) => t.folderKey == selected) ? selected : null,
+        top: post.message,
+      );
+    } on TelegramFailure catch (failure) {
+      // A login that ended, or a call given up, is told as anywhere else.
+      if (failure.kind == TelegramFailureKind.loginRequired ||
+          failure.kind == TelegramFailureKind.closed) {
+        rethrow;
+      }
+      return ChannelUnread(chat.title, toSourceError(failure));
     }
-    final titles = found.isEmpty
-        ? const <int, String>{}
-        : await call((c) => c.topicTitles(chat.id, found.toList()..sort()));
-    final topics = [
-      for (final MapEntry(key: topic, value: title) in titles.entries)
-        ChannelAdded(folderKey(chat.id, topic), '${chat.title} – $title'),
-    ];
-    for (final topic in topics) {
-      connection.names[topic.folderKey] = topic.name;
-    }
-    final linked = post.topic ?? at.files.firstOrNull?.topic;
-    final selected = linked == null ? null : folderKey(chat.id, linked);
-    return ChannelTopics(
-      topics,
-      selected: topics.any((t) => t.folderKey == selected) ? selected : null,
-      top: post.message,
-    );
   });
 
   /// Puts a topic of [ChannelTopics] in the list.
@@ -167,15 +218,34 @@ final class BotLinks {
     connection.editBot((bot) => bot.withChat(topic.folderKey, of.top));
   });
 
+  /// The `@username` of the bot, without the `@`.
+  Future<Result<String, SourceError>> username({required CancelToken cancel}) =>
+      TelegramProvider.result(() async {
+        final connection = await abortable(cancel, _provider.connection());
+        return _username(connection, cancel);
+      });
+
+  Future<String> _username(
+    TelegramConnection connection,
+    CancelToken cancel,
+  ) async {
+    final bot = connection.self ??= await connection.call<TgUser>(
+      _priority,
+      cancel,
+      (c) => c.me(),
+    );
+    final username = bot.username;
+    if (username == null) throw const SourceError(SourceErrorKind.protocol);
+    return username;
+  }
+
   /// The link names the owner of the bot. Its code is used once, and is worth
   /// nothing once [cancel] is called: cancel when the page is left.
   Future<Result<OwnerLink, SourceError>> linkOwner({
     required CancelToken cancel,
   }) => TelegramProvider.result(() async {
     final connection = await abortable(cancel, _provider.connection());
-    final bot = await connection.call(_priority, cancel, (c) => c.me());
-    final username = bot.username;
-    if (username == null) throw const SourceError(SourceErrorKind.protocol);
+    final username = await _username(connection, cancel);
     // Before the link exists, so that no Start is missed.
     final since = await connection.call(_priority, cancel, (c) => c.mark());
     final random = Random.secure();

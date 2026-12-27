@@ -271,6 +271,9 @@ final class TelegramConnection {
   /// What Telegram says of the chats it forbids, by folder key.
   final restricted = <String, String>{};
 
+  /// Who the login is, once asked on this connection.
+  TgUser? self;
+
   /// The names of the folders asked for on this connection, by folder key.
   final names = <String, String>{};
 
