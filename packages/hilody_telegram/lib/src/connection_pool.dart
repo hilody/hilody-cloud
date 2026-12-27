@@ -73,6 +73,9 @@ final class SponsoredEntry {
 
   /// When the answer came; null while it is waited for.
   DateTime? at;
+
+  /// The random ids of its messages reported as viewed.
+  final viewed = <String>{};
 }
 
 /// What the scans and pages of one sign-in learnt about chats, by id. It
