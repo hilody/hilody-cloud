@@ -381,9 +381,13 @@ base mixin AccountScan
       rethrow;
     }
     final reads = node._reads!;
-    // Every message the server counts must be here.
-    folder.unanswered = reads.any(
-      (tally) => tally.doubtful || tally.raw != tally.count,
+    // Every message the server counts must be here. A search that held messages
+    // and now holds none is believed at the next walk.
+    folder.unanswered = [0, 1].any(
+      (i) =>
+          reads[i].doubtful ||
+          reads[i].raw != reads[i].count ||
+          reads[i].raw == 0 && node.total[i] > 0,
     );
     node
       ..top = [for (final tally in reads) tally.newest]
@@ -411,11 +415,11 @@ base mixin AccountScan
           (c) => c.files(chat, filter, before: tally.before),
         );
         var found = await page();
-        // The server may answer with nothing for a while: asked once more
-        // where there were messages.
+        // The server may answer with nothing for a while: asked once more. A
+        // walk cannot know that there were no messages.
         if (found.ids.isEmpty &&
             tally.before == null &&
-            node.total[filter.index] > 0) {
+            (node.state == 'walk' || node.total[filter.index] > 0)) {
           found = await page();
         }
         tally.add(found, floor[filter.index]);
