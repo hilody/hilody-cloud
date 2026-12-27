@@ -134,7 +134,7 @@ final class TelegramProvider
       (client) => client.me(),
     );
     return ConnectionResult(
-      auth: connection.login.auth,
+      auth: connection.login!.auth,
       account: '${user.id}',
       serverName: user.name,
     );

@@ -3,8 +3,9 @@ import 'dart:typed_data';
 /// The only door to the connection library. One object is one connection.
 /// Every failed call throws a [TelegramFailure].
 abstract interface class TelegramClient {
-  /// Two connections with the key of one login make Telegram revoke it.
-  Future<void> open(TelegramLogin login);
+  /// Two connections with the key of one login make Telegram revoke it. Null
+  /// signs nobody in yet: the sign-in calls follow.
+  Future<void> open(TelegramLogin? login);
 
   /// A key or the home datacenter changed: what [open] takes next time. Every
   /// change must be delivered before [close] completes.
@@ -12,6 +13,22 @@ abstract interface class TelegramClient {
 
   Future<TgUser> me();
   Future<void> logOut();
+
+  // Signing in. A client signs in one way, a bot or an account, and gives the
+  // new session to [loginChanges] before it answers [SignInDone].
+  Future<SignInStep> signInBot(String token);
+  Future<SignInStep> sendCode(String phone);
+  Future<SignInStep> resendCode();
+  Future<SignInStep> submitCode(String code);
+  Future<SignInStep> submitPassword(String password);
+
+  /// A [SignInQr] for each new link, then what follows the scan. May be
+  /// listened to again after it failed.
+  Stream<SignInStep> qr();
+
+  /// Gives the sign-in up: what waits ends (a call whose answer is in still
+  /// returns it). A session already answered as [SignInDone] stays.
+  Future<void> cancelSignIn();
 
   /// The file of a message; null when the message is gone.
   Future<TgFile?> file(TgChatId chat, int message);
@@ -38,6 +55,68 @@ final class TelegramLogin {
 
   @override
   String toString() => 'TelegramLogin(hidden)';
+}
+
+/// Where a sign-in stands. None of these shows anything in `toString`.
+sealed class SignInStep {
+  const SignInStep();
+}
+
+/// Where Telegram sent the code.
+enum CodeVia { app, sms, call, email, fragment }
+
+/// [unknown] is typed in a plain text field, like the words.
+enum CodeKind { digits, word, phrase, unknown }
+
+final class SignInCode extends SignInStep {
+  const SignInCode({
+    required this.via,
+    required this.kind,
+    this.length,
+    this.wait,
+    this.canResend = false,
+    this.target,
+  });
+
+  final CodeVia via;
+  final CodeKind kind;
+
+  /// How many digits, with [CodeKind.digits].
+  final int? length;
+
+  /// Seconds until another code may be asked for.
+  final int? wait;
+  final bool canResend;
+
+  /// The masked address of an email, or the link of Fragment.
+  final String? target;
+}
+
+/// The two-step password, with the hint the user gave it.
+final class SignInPassword extends SignInStep {
+  const SignInPassword({this.hint});
+  final String? hint;
+}
+
+/// [link] signs in whoever scans it.
+final class SignInQr extends SignInStep {
+  const SignInQr(this.link);
+  final String link;
+}
+
+final class SignInDone extends SignInStep {
+  const SignInDone(this.user, [this.login]);
+  final TgUser user;
+
+  /// Set by a sign-in of this package; a client gives it to
+  /// [TelegramClient.loginChanges] instead.
+  final TelegramLogin? login;
+}
+
+/// The sign-in stays at the step it was on.
+final class SignInFailed extends SignInStep {
+  const SignInFailed(this.failure);
+  final TelegramFailure failure;
 }
 
 final class TgUser {
@@ -97,6 +176,38 @@ enum TelegramFailureKind {
 
   /// The connection was closed, or the request given up.
   closed,
+
+  // Signing in.
+  badToken,
+  tokenExpired,
+  phoneInvalid,
+  phoneBanned,
+
+  /// The number has no account.
+  noAccount,
+  codeInvalid,
+  codeExpired,
+  passwordInvalid,
+
+  /// The password was not checked: ask for it again.
+  tryAgain,
+  unknownPasswordAlgorithm,
+
+  /// Too many attempts: wait, for a time not told.
+  tooManyAttempts,
+
+  /// This app is too old to sign in.
+  appOutdated,
+
+  /// The account is frozen. Not a rate limit.
+  frozen,
+
+  /// Telegram asks for a payment, or an email: done in the Telegram app.
+  paymentRequired,
+  emailRequired,
+
+  /// Signed in again as someone else.
+  otherAccount,
 }
 
 /// Carries no text of the server.
