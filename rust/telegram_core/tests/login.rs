@@ -412,8 +412,9 @@ async fn a_qr_code_leads_to_done_the_password_or_another_datacenter() {
     assert!(!dir.join("session.json").exists());
     let shown = std::time::Instant::now();
     assert!(matches!(login.wait_qr().await, Ok(Step::Done { .. })));
+    // Five seconds of a clock that counts whole ones: the first may be short.
     assert!(
-        shown.elapsed() >= Duration::from_secs(5),
+        shown.elapsed() >= Duration::from_secs(4),
         "asked again too soon"
     );
     assert!(dir.join("session.json").exists());

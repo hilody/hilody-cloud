@@ -1598,6 +1598,19 @@ async fn only_a_refusal_of_the_channel_makes_it_gone_before_the_first_request() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_moved_bot_is_followed_when_it_asks_for_a_hash() {
+    let server = Server::new();
+    server.on(CHANNELS, rpc_error("USER_MIGRATE_3"));
+    server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
+    server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let found = client.file(id(ChatKind::Channel, 1), 2).await;
+    assert!(found.unwrap().is_none());
+    let calls = server.calls();
+    assert!(calls.contains(&(3, CHANNELS)) && calls.contains(&(3, IN_CHANNEL)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_account_and_a_private_chat_ask_for_no_hash() {
     let server = Server::new();
     server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));

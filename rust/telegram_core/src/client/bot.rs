@@ -99,7 +99,6 @@ impl Client {
     /// each channel without one is asked alone.
     pub async fn channels(&self, chats: &[ChatId]) -> Result<Vec<TgChat>, Failure> {
         self.run(async {
-            let link = self.signed_in()?;
             let mut asked = Vec::new();
             for &chat in chats {
                 asked.push(self.channel(chat)?);
@@ -116,7 +115,7 @@ impl Client {
                 let request = f::channels::GetChannels {
                     id: batch.iter().copied().map(bot::input).collect(),
                 };
-                let found = match link.connection.invoke(None, &request).await {
+                let found = match self.invoke(&request).await {
                     Ok(tl::enums::messages::Chats::Chats(found)) => found.chats,
                     Ok(tl::enums::messages::Chats::Slice(found)) => found.chats,
                     Err(TgError::NotFound | TgError::PeerInvalid) => {
