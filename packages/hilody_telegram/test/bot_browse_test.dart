@@ -718,6 +718,47 @@ void main() {
     expect((rig.login.value!['bot']! as Map)['chats'], <String, int>{});
   });
 
+  test('a change made while saved writes does not fail it', () async {
+    song(5);
+    song(6);
+    song(5, chat: other);
+    rig.telegram.join(other, 'Fake other');
+    final opened = provider as TelegramBotProvider;
+    await add('t.me/c/7/5');
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final first = opened.saved(cancel: cancel);
+    await pump();
+    await add('t.me/c/8/5');
+    final second = opened.saved(cancel: cancel);
+    // Takes the turn of the write the second one waits for.
+    await add('t.me/c/7/6');
+    // The provider is closed as well before the keyring answers.
+    await Rig.close(provider);
+    hold.complete();
+    unwrap(await first);
+    unwrap(await second);
+    expect((rig.login.value!['bot']! as Map)['chats'], {'c7': 6, 'c8': 5});
+  });
+
+  test('saved can be given up while the keyring is silent', () async {
+    song(5);
+    await add('t.me/c/7/5');
+    final opened = provider as TelegramBotProvider;
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final impatient = CancelToken();
+    final given = opened.saved(cancel: impatient);
+    await pump();
+    impatient.cancel();
+    expect(errorOf(await given).kind, SourceErrorKind.cancelled);
+
+    final later = opened.saved(cancel: cancel);
+    hold.complete();
+    unwrap(await later);
+    expect((rig.login.value!['bot']! as Map)['chats'], {'c7': 5});
+  });
+
   test('a removed library folder leaves the list, the owner stays', () async {
     rig.login.value = {
       'key': 'fake-key',

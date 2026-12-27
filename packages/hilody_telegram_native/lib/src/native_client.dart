@@ -83,15 +83,24 @@ final class NativeTelegramClient implements TelegramClient {
     wake?.complete(shown);
   }
 
+  /// `detached`: the window is gone while the app plays on.
+  static bool _seen(AppLifecycleState? state) => switch (state) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+    _ => true,
+  };
+
   /// No new link is asked for while nobody can see it.
   Future<bool> _shown() async {
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (state != AppLifecycleState.hidden &&
-        state != AppLifecycleState.paused) {
-      return true;
-    }
+    if (_seen(WidgetsBinding.instance.lifecycleState)) return true;
     final wake = _wake = Completer<bool>();
-    final app = AppLifecycleListener(onShow: () => _rouse(true));
+    // Not `onShow`: a new window goes from `detached` straight to `resumed`.
+    final app = AppLifecycleListener(
+      onStateChange: (state) {
+        if (_seen(state)) _rouse(true);
+      },
+    );
     try {
       return await wake.future;
     } finally {

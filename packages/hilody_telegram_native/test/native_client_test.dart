@@ -532,6 +532,44 @@ void main() {
       await links.cancel();
     });
 
+    test(
+      'asks for none while the app has no window, and again after',
+      () async {
+        addTearDown(() => app([AppLifecycleState.resumed]));
+        var asked = 0;
+        bridge.answers[#qrNext] = () {
+          // The window of an app that plays on may be destroyed, and made anew.
+          if (++asked > 1) return Completer<SignInStepDto>().future;
+          app([...away, AppLifecycleState.paused]);
+          return Future.value(link('a'));
+        };
+        final links = client.qr().listen(null);
+        await pumpEventQueue();
+        app([AppLifecycleState.detached]);
+        await pumpEventQueue();
+        expect(asked, 1);
+
+        app([AppLifecycleState.resumed]);
+        await pumpEventQueue();
+        expect(asked, 2);
+        await links.cancel();
+      },
+    );
+
+    test('a sign-in begun without a window waits for one', () async {
+      addTearDown(() => app([AppLifecycleState.resumed]));
+      var asked = 0;
+      bridge.answers[#qrNext] = () {
+        asked++;
+        return Completer<SignInStepDto>().future;
+      };
+      app([...away, AppLifecycleState.paused, AppLifecycleState.detached]);
+      final links = client.qr().listen(null);
+      await pumpEventQueue();
+      expect(asked, 0);
+      await links.cancel();
+    });
+
     test('a sign-in given up out of sight ends the links', () async {
       addTearDown(() => app(back));
       bridge.answers[#cancelSignIn] = () => Future.value(false);
@@ -542,6 +580,18 @@ void main() {
       expect(ended, isFalse);
 
       await client.cancelSignIn();
+      await pumpEventQueue();
+      expect(ended, isTrue);
+    });
+
+    test('a client closed out of sight ends the links', () async {
+      addTearDown(() => app(back));
+      app(away);
+      var ended = false;
+      client.qr().listen(null, onDone: () => ended = true);
+      await pumpEventQueue();
+
+      await client.close();
       await pumpEventQueue();
       expect(ended, isTrue);
     });

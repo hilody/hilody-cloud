@@ -42,7 +42,8 @@ The app will connect through the Telegram API.
 - `sponsoredThumbnail(file)` of an account: the still picture of
   `TgSponsored.media.file`, or null.
 - `SignInQr.left`: how long until the next link is asked for. No link is asked for
-  while the app is hidden or paused; the client goes on when it shows again.
+  while the app is hidden, paused or without a window; the client goes on when it
+  shows again.
 - `removeFolder` and the adding of a chat change the bot's list at once and write it
   to the keyring later. `saved()` writes it now and fails when the keyring refuses.
   Do not await it while holding the login of that account.
