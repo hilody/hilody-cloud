@@ -97,6 +97,13 @@ fn known(client: &Client, n: i64) -> ChatId {
     chat
 }
 
+/// An answer to `getChannels`.
+fn chats_of(chats: Vec<tl::enums::Chat>) -> Option<Vec<u8>> {
+    Some(bytes(tl::enums::messages::Chats::Chats(
+        tl::types::messages::Chats { chats },
+    )))
+}
+
 fn me(n: i64) -> Option<Vec<u8>> {
     Some(bytes(vec![tl::enums::User::User(user(n))]))
 }
@@ -772,6 +779,7 @@ async fn a_bot_reads_by_id_only_what_is_the_chat_s_own() {
         empty(5),
     ];
     server.on(MESSAGES, answer(messages, Vec::new()));
+    server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
     let mut closed = channel(1, true);
     closed.noforwards = true;
     closed.restriction_reason = restricted("all", "terms");
@@ -809,10 +817,33 @@ async fn a_channel_that_was_left_does_not_spoil_the_others() {
     server.on(CHANNELS, seen(1));
     server.on(CHANNELS, rpc_error("CHANNEL_PRIVATE"));
     let (client, _) = opened(&server, Kind::Bot).await;
-    let asked = [id(ChatKind::Channel, 1), id(ChatKind::Channel, 2)];
+    let asked = [known(&client, 1), known(&client, 2)];
     let chats = client.channels(&asked).await.unwrap();
     assert_eq!(chats.iter().map(|c| c.id.id).collect::<Vec<_>>(), [1]);
     assert_eq!(server.count(CHANNELS), 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn channels_without_a_hash_are_asked_one_by_one() {
+    let server = Server::new();
+    for n in [1, 2, 3] {
+        server.on(CHANNELS, chats_of(vec![channel(n, true).into()]));
+    }
+    server.on(CHANNELS, rpc_error("FLOOD_WAIT_9"));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let asked = [1, 2, 3, 4].map(|n| id(ChatKind::Channel, n));
+    let failed = client.channels(&asked).await;
+    assert_eq!(kind(failed), Some(FailureKind::RateLimited));
+    assert_eq!(server.count(CHANNELS), 4);
+    // Those answered before the failure are not asked alone again.
+    let chats = client.channels(&asked[..3]).await;
+    assert_eq!(kind(chats), Some(FailureKind::RateLimited));
+    assert_eq!(server.count(CHANNELS), 5);
+    // One request for the three: the last answer of the script.
+    let sent = server.sent(CHANNELS);
+    for hash in [10i64, 20, 30] {
+        assert!(sent.windows(8).any(|w| w == hash.to_le_bytes()));
+    }
 }
 
 fn sponsored() -> Option<Vec<u8>> {
@@ -1163,6 +1194,7 @@ async fn a_bot_follows_the_change_logs() {
             },
         ))),
     );
+    server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
     server.on(FULL, rpc_error("CHANNEL_INVALID"));
     server.on(RESOLVE, rpc_error("USERNAME_NOT_OCCUPIED"));
     let (client, _) = opened(&server, Kind::Bot).await;
@@ -1486,4 +1518,112 @@ async fn a_client_never_takes_a_second_session() {
     assert!(client.send_code("9996621234".into()).await.is_err());
     assert_eq!(client.me().await.unwrap().id, 5);
     assert_eq!((server.count(BOT), server.count(SEND)), (0, 0));
+}
+
+/// A stored session keeps no hash of a channel: whichever request comes first
+/// asks for it, and carries it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bot_asks_for_the_hash_of_a_channel_before_its_first_request() {
+    let titles = f::messages::GetForumTopicsById::CONSTRUCTOR_ID;
+    let chat = id(ChatKind::Channel, 1);
+    // `channel(1)` of the fake has the hash 10.
+    let hash = 10i64.to_le_bytes();
+    for method in [IN_CHANNEL, FULL, LOG, titles] {
+        let server = Server::new();
+        server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
+        // Only what was sent matters here.
+        server.on(method, rpc_error("SOMETHING_NEW"));
+        let (client, _) = opened(&server, Kind::Bot).await;
+        for _ in 0..2 {
+            let failed = match method {
+                IN_CHANNEL => kind(client.file(chat, 2).await),
+                FULL => kind(client.mark(Some(chat)).await),
+                LOG => kind(client.changes(chat, Default::default()).await),
+                _ => kind(client.topic_titles(chat, vec![1]).await),
+            };
+            assert_eq!(failed, Some(FailureKind::Network));
+        }
+        assert!(server.sent(method).windows(8).any(|w| w == hash));
+        assert_eq!((server.count(CHANNELS), server.count(method)), (1, 2));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn requests_made_together_ask_for_a_hash_once() {
+    let server = Server::new();
+    server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
+    server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let chat = id(ChatKind::Channel, 1);
+    let (one, two, three) = tokio::join!(
+        client.file(chat, 2),
+        client.file(chat, 2),
+        client.file(chat, 2)
+    );
+    assert!(one.is_ok() && two.is_ok() && three.is_ok());
+    assert_eq!((server.count(CHANNELS), server.count(IN_CHANNEL)), (1, 3));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_refusal_of_the_channel_makes_it_gone_before_the_first_request() {
+    let mut left = channel(1, true);
+    left.left = true;
+    let shut = tl::types::ChannelForbidden {
+        broadcast: true,
+        megagroup: false,
+        monoforum: false,
+        id: 1,
+        access_hash: 10,
+        title: "Secret".into(),
+        until_date: None,
+    };
+    use FailureKind as K;
+    for (answer, wanted) in [
+        (rpc_error("CHANNEL_PRIVATE"), K::NotFound),
+        (rpc_error("CHANNEL_INVALID"), K::NotFound),
+        (chats_of(Vec::new()), K::NotFound),
+        (chats_of(vec![shut.into()]), K::NotFound),
+        (chats_of(vec![left.into()]), K::NotFound),
+        (rpc_error("FLOOD_WAIT_900"), K::RateLimited),
+        (rpc_error("SOMETHING_NEW"), K::Network),
+    ] {
+        let server = Server::new();
+        server.on(CHANNELS, answer);
+        let (client, _) = opened(&server, Kind::Bot).await;
+        let chat = id(ChatKind::Channel, 1);
+        assert_eq!(kind(client.mark(Some(chat)).await), Some(wanted));
+        assert_eq!(kind(client.file(chat, 2).await), Some(wanted));
+        assert_eq!((server.count(FULL), server.count(IN_CHANNEL)), (0, 0));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_moved_bot_is_followed_when_it_asks_for_a_hash() {
+    let server = Server::new();
+    server.on(CHANNELS, rpc_error("USER_MIGRATE_3"));
+    server.on(CHANNELS, chats_of(vec![channel(1, true).into()]));
+    server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let found = client.file(id(ChatKind::Channel, 1), 2).await;
+    assert!(found.unwrap().is_none());
+    let calls = server.calls();
+    assert!(calls.contains(&(3, CHANNELS)) && calls.contains(&(3, IN_CHANNEL)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_account_and_a_private_chat_ask_for_no_hash() {
+    let server = Server::new();
+    server.on(IN_CHANNEL, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let unknown = client.file(id(ChatKind::Channel, 1), 2).await;
+    assert_eq!(kind(unknown), Some(FailureKind::ChatUnknown));
+    assert!(client.file(known(&client, 1), 2).await.unwrap().is_none());
+    assert_eq!(server.count(CHANNELS), 0);
+
+    let server = Server::new();
+    server.on(MESSAGES, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let owner = id(ChatKind::User, 5);
+    assert!(client.file(owner, 2).await.unwrap().is_none());
+    assert_eq!(server.count(CHANNELS), 0);
 }

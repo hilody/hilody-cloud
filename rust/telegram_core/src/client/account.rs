@@ -171,7 +171,7 @@ impl Client {
         look(locked(&self.listed).entry(listing).or_default())
     }
 
-    fn is_account(&self) -> bool {
+    pub(super) fn is_account(&self) -> bool {
         locked(&self.link)
             .as_ref()
             .is_some_and(|link| link.connection.kind() == Kind::Account)
@@ -505,6 +505,7 @@ impl Client {
             .iter()
             .map(|&id| tl::types::InputMessageId { id }.into())
             .collect();
+        self.meet(chat).await?;
         let answer = match self.peer(chat)? {
             tl::enums::InputPeer::Channel(c) => {
                 let channel = tl::types::InputChannel {

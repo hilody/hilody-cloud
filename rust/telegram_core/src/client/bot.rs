@@ -93,23 +93,29 @@ impl Client {
         .await
     }
 
-    /// Those of `chats` the bot still sees. One request, unless a channel it
-    /// left spoils the batch: then the batch is halved until that one is alone.
+    /// Those of `chats` the bot still sees. One request for those with a hash,
+    /// unless a channel it left spoils the batch: then the batch is halved until
+    /// that one is alone. The server refuses a batch with zeros for hashes, so
+    /// each channel without one is asked alone.
     pub async fn channels(&self, chats: &[ChatId]) -> Result<Vec<TgChat>, Failure> {
         self.run(async {
-            let link = self.signed_in()?;
             let mut asked = Vec::new();
             for &chat in chats {
                 asked.push(self.channel(chat)?);
             }
-            let mut batches: VecDeque<Vec<bot::Channel>> =
-                asked.chunks(MOST).map(<[_]>::to_vec).collect();
+            let (hashed, unmet): (Vec<_>, Vec<_>) =
+                asked.into_iter().partition(|c| c.access_hash != 0);
+            let mut batches: VecDeque<Vec<bot::Channel>> = hashed
+                .chunks(MOST)
+                .chain(unmet.chunks(1))
+                .map(<[_]>::to_vec)
+                .collect();
             let mut seen = Vec::new();
             while let Some(mut batch) = batches.pop_front() {
                 let request = f::channels::GetChannels {
                     id: batch.iter().copied().map(bot::input).collect(),
                 };
-                let found = match link.connection.invoke(None, &request).await {
+                let found = match self.invoke(&request).await {
                     Ok(tl::enums::messages::Chats::Chats(found)) => found.chats,
                     Ok(tl::enums::messages::Chats::Slice(found)) => found.chats,
                     Err(TgError::NotFound | TgError::PeerInvalid) => {
@@ -122,17 +128,34 @@ impl Client {
                     }
                     Err(error) => return Err(error.into()),
                 };
+                let from = seen.len();
                 seen.extend(found.iter().filter_map(|chat| match chat {
                     tl::enums::Chat::Channel(c) if !c.left => {
                         Some(convert::channel(&Rules::default(), c))
                     }
                     _ => None,
                 }));
+                // At once: a later request of this call may fail.
+                self.remember(seen[from..].iter().map(|chat| (chat.id, chat.access_hash)));
             }
-            self.remember(seen.iter().map(|chat| (chat.id, chat.access_hash)));
             Ok(seen)
         })
         .await
+    }
+
+    /// A new connection has no hash of a channel, and only `getChannels` is
+    /// known to take zero: a bot asks it before any other request naming one.
+    pub(super) async fn meet(&self, chat: ChatId) -> Result<(), Failure> {
+        if chat.kind != ChatKind::Channel || self.is_account() || self.hash(chat).is_some() {
+            return Ok(());
+        }
+        // shortcut: one lock for every channel, and a refusal is not kept, so
+        // each caller that waited asks again. Per chat if that costs waits.
+        let _one = self.meeting.lock().await;
+        if self.hash(chat).is_none() && self.channels(&[chat]).await?.is_empty() {
+            return Err(Failure::of(FailureKind::NotFound));
+        }
+        Ok(())
     }
 
     /// At most 100 ids. In the private chat of a user only its messages are
@@ -179,6 +202,7 @@ impl Client {
                 let request = f::updates::GetState {};
                 return Ok(mark_of(link.connection.invoke(None, &request).await?));
             };
+            self.meet(chat).await?;
             let request = f::channels::GetFullChannel {
                 channel: bot::input(self.channel(chat)?),
             };
@@ -206,6 +230,7 @@ impl Client {
             if chat.kind == ChatKind::User {
                 return self.box_changes(since).await;
             }
+            self.meet(chat).await?;
             let link = self.signed_in()?;
             let page = log::read_page(&link.connection, self.channel(chat)?, since.pts, false)
                 .await
@@ -345,6 +370,7 @@ impl Client {
         topics: Vec<i32>,
     ) -> Result<BTreeMap<i32, String>, Failure> {
         self.run(async {
+            self.meet(chat).await?;
             let link = self.signed_in()?;
             bot::topic_titles(&link.connection, self.channel(chat)?, topics)
                 .await
