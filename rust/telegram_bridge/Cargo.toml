@@ -1,6 +1,7 @@
-# Only here to measure the size of a second bridge and to load it next to the app's.
+# The second native library of the app, beside its own bridge: the DTOs and calls
+# of `telegram_core::client` for Dart. No rules of its own.
 [package]
-name = "frb_probe"
+name = "hilody_telegram_bridge"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +13,13 @@ crate-type = ["cdylib"]
 [dependencies]
 flutter_rust_bridge.workspace = true
 telegram_core = { path = "../telegram_core" }
+tokio.workspace = true
+# Already in the tree through flutter_rust_bridge: only to size its pool.
+threadpool = "1.8"
+
+[dev-dependencies]
+grammers-session.workspace = true
+tokio = { workspace = true, features = ["macros"] }
 
 # Not the workspace lints: generated FFI code needs `unsafe`.
 [lints.rust]
