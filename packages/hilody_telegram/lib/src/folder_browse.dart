@@ -179,7 +179,8 @@ final class TelegramAccountProvider extends TelegramProvider
   }
 
   /// Takes [key] off the chats of the Library: what the app calls when the user
-  /// removes its library folder. A scan only adds.
+  /// removes its library folder. A scan only adds. [saved] tells when the
+  /// keyring has it.
   Future<Result<void, SourceError>> removeFolder(
     String key, {
     required CancelToken cancel,

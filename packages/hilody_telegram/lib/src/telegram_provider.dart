@@ -127,6 +127,18 @@ abstract base class TelegramProvider
     }
   }
 
+  /// Completes once the keyring holds what is kept beside the session as it is
+  /// now: the list of chats of a bot, the chats of the Library of an account,
+  /// after a folder was removed or a chat added to a bot. An error: the keyring
+  /// did not take it and it is only in memory; call again to retry. Not to be
+  /// awaited while the app holds the login of this account, which the write
+  /// needs.
+  Future<Result<void, SourceError>> saved({required CancelToken cancel}) =>
+      result(() async {
+        final held = await abortable(cancel, connection());
+        await abortable(cancel, held.saved());
+      });
+
   static Future<Result<T, SourceError>> result<T>(
     Future<T> Function() run,
   ) async {

@@ -1,5 +1,6 @@
 // The parts of the account source that need no app: browsing, reading tags and
 // what is kept beside the session. The scan is tested with the app's runner.
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
@@ -145,6 +146,20 @@ void main() {
       });
       unwrap(page);
     });
+  });
+
+  test('a chat removed is out of the keyring once saved ends', () async {
+    post(1);
+    await scanned('c7');
+    unwrap(await provider.saved(cancel: cancel));
+    expect(jsonEncode(login.value), contains('c7'));
+
+    unwrap(await provider.removeFolder('c7', cancel: cancel));
+    // No time passes: saved() itself writes.
+    unwrap(await provider.saved(cancel: cancel));
+
+    expect(jsonEncode(login.value), isNot(contains('c7')));
+    expect(login.value!['key'], 'fake-account');
   });
 
   test('a private chat and a topic are never opened', () async {

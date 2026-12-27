@@ -44,9 +44,9 @@ The app will connect through the Telegram API.
 - `SignInQr.left`: how long until the next link is asked for. No link is asked for
   while the app is hidden, paused or without a window; the client goes on when it
   shows again.
-- `removeFolder` and the adding of a chat change the bot's list at once and write it
-  to the keyring later. `saved()` writes it now and fails when the keyring refuses.
-  Do not await it while holding the login of that account.
+- `removeFolder`, of either source, and the adding of a chat to a bot change the
+  list at once and write it to the keyring later. `saved()` writes it now and fails
+  when the keyring refuses. Do not await it while holding the login of that account.
 - `TelegramSource(onChats:)` says of each chat of an account, page by page as the
   list is read, whether it is a channel, a supergroup or a group, and what Telegram
   says of one it forbids.
