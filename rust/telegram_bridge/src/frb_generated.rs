@@ -2801,6 +2801,8 @@ impl SseDecode for crate::api::types::SponsoredDto {
         let mut var_photo = <Option<crate::api::types::FileDto>>::sse_decode(deserializer);
         let mut var_media = <Option<crate::api::types::AdMediaDto>>::sse_decode(deserializer);
         let mut var_color = <Option<i32>>::sse_decode(deserializer);
+        let mut var_accent = <Option<i32>>::sse_decode(deserializer);
+        let mut var_accentDark = <Option<i32>>::sse_decode(deserializer);
         let mut var_recommended = <bool>::sse_decode(deserializer);
         let mut var_canReport = <bool>::sse_decode(deserializer);
         let mut var_sponsorInfo = <Option<String>>::sse_decode(deserializer);
@@ -2815,6 +2817,8 @@ impl SseDecode for crate::api::types::SponsoredDto {
             photo: var_photo,
             media: var_media,
             color: var_color,
+            accent: var_accent,
+            accent_dark: var_accentDark,
             recommended: var_recommended,
             can_report: var_canReport,
             sponsor_info: var_sponsorInfo,
@@ -3621,6 +3625,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SponsoredDto {
             self.photo.into_into_dart().into_dart(),
             self.media.into_into_dart().into_dart(),
             self.color.into_into_dart().into_dart(),
+            self.accent.into_into_dart().into_dart(),
+            self.accent_dark.into_into_dart().into_dart(),
             self.recommended.into_into_dart().into_dart(),
             self.can_report.into_into_dart().into_dart(),
             self.sponsor_info.into_into_dart().into_dart(),
@@ -4399,6 +4405,8 @@ impl SseEncode for crate::api::types::SponsoredDto {
         <Option<crate::api::types::FileDto>>::sse_encode(self.photo, serializer);
         <Option<crate::api::types::AdMediaDto>>::sse_encode(self.media, serializer);
         <Option<i32>>::sse_encode(self.color, serializer);
+        <Option<i32>>::sse_encode(self.accent, serializer);
+        <Option<i32>>::sse_encode(self.accent_dark, serializer);
         <bool>::sse_encode(self.recommended, serializer);
         <bool>::sse_encode(self.can_report, serializer);
         <Option<String>>::sse_encode(self.sponsor_info, serializer);

@@ -115,6 +115,8 @@ TgSponsored sponsoredOf(
   photo: photo,
   media: media,
   color: dto.color,
+  accent: dto.accent,
+  accentDark: dto.accentDark,
   recommended: dto.recommended,
   canReport: dto.canReport,
   sponsorInfo: dto.sponsorInfo,

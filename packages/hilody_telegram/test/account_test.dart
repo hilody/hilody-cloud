@@ -1,5 +1,6 @@
 // The parts of the account source that need no app: browsing, reading tags and
 // what is kept beside the session. The scan is tested with the app's runner.
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
@@ -108,6 +109,57 @@ void main() {
     expect(first.folders.map((f) => f.id), ['u1111', 'c7']);
     expect(second.folders.map((f) => f.id), ['g3']);
     expect(second.nextPageToken, isNull);
+  });
+
+  test('says what each chat of a page is, before the page', () async {
+    const supergroup = (kind: TgChatKind.channel, id: 8);
+    rig.telegram.join(
+      supergroup,
+      'Fake supergroup',
+      supergroup: true,
+      restriction: 'not here',
+    );
+    final seen = <String, ({TelegramChatType type, String? restriction})>{};
+    final accounts = TelegramSource(
+      rig.telegram.client,
+      savedFolderName: () => Rig.savedName,
+      schedule: rig.time.schedule,
+      onChats: seen.addAll,
+    );
+    await provider.close();
+    provider = accounts.open(
+      CloudOpenRequest(
+        http: rig.http,
+        accountUid: 'uid',
+        login: login,
+        loginGeneration: 'g1',
+      ),
+    );
+
+    await accounts.browse(provider, 'uid')!.level(null, cancel: cancel).then((
+      page,
+    ) {
+      expect(seen, {
+        'c7': (type: TelegramChatType.channel, restriction: null),
+        'g3': (type: TelegramChatType.group, restriction: null),
+        'c8': (type: TelegramChatType.supergroup, restriction: 'not here'),
+      });
+      unwrap(page);
+    });
+  });
+
+  test('a chat removed is out of the keyring once saved ends', () async {
+    post(1);
+    await scanned('c7');
+    unwrap(await provider.saved(cancel: cancel));
+    expect(jsonEncode(login.value), contains('c7'));
+
+    unwrap(await provider.removeFolder('c7', cancel: cancel));
+    // No time passes: saved() itself writes.
+    unwrap(await provider.saved(cancel: cancel));
+
+    expect(jsonEncode(login.value), isNot(contains('c7')));
+    expect(login.value!['key'], 'fake-account');
   });
 
   test('a private chat and a topic are never opened', () async {

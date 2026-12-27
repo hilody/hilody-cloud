@@ -420,6 +420,8 @@ final class TgSponsored {
     this.photo,
     this.media,
     this.color,
+    this.accent,
+    this.accentDark,
     this.recommended = false,
     this.canReport = false,
     this.sponsorInfo,
@@ -440,6 +442,11 @@ final class TgSponsored {
 
   /// The number of the accent colour in Telegram's palette.
   final int? color;
+
+  /// The accent as 24 bit RGB, in a light theme and in a dark one. Null for the
+  /// colours 0 to 6, which the app picks itself, and when Telegram did not tell.
+  final int? accent;
+  final int? accentDark;
 
   /// Labelled "recommended" rather than "sponsored".
   final bool recommended;

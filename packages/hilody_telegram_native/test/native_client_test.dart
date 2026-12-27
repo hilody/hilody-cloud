@@ -251,6 +251,9 @@ void main() {
               kind: AdMediaKindDto.silentVideo,
               file: _fileDto(video),
             ),
+            color: 9,
+            accent: 0x111111,
+            accentDark: 0x222222,
             recommended: true,
             canReport: true,
           ),
@@ -263,6 +266,7 @@ void main() {
     final ad = page.ads.single;
 
     expect([page.postsBetween, page.firstAfterPosts], [2, null]);
+    expect([ad.color, ad.accent, ad.accentDark], [9, 0x111111, 0x222222]);
     // The offsets count UTF-16 units, as Dart does: the emoji takes two.
     final link = ad.links.single;
     expect(

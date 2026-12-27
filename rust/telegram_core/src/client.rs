@@ -74,6 +74,8 @@ pub struct Client {
     /// Chats Telegram forbids on this platform, as seen on this connection.
     forbidden: Mutex<HashSet<ChatId>>,
     rules: OnceCell<convert::Rules>,
+    /// Asked for when a sponsored message first names one of its colours.
+    palette: OnceCell<sponsored::Palette>,
     /// What the newest chat listings have returned, by their number.
     listed: Mutex<BTreeMap<u64, Listed>>,
     /// The account's own id, once known: its Saved Messages.
@@ -110,6 +112,7 @@ impl Client {
             hashes: Mutex::default(),
             forbidden: Mutex::default(),
             rules: OnceCell::new(),
+            palette: OnceCell::new(),
             listed: Mutex::default(),
             me: Mutex::default(),
         }

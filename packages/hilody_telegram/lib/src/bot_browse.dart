@@ -22,6 +22,12 @@ const _sweep = 200;
 /// basic group or a private chat.
 enum TelegramChatType { channel, supergroup, group, private }
 
+/// The chats of one page of an account's list, by folder key: what each is and,
+/// when Telegram forbids it, what it says of it.
+typedef TelegramChatsSeen = void Function(
+  Map<String, ({TelegramChatType type, String? restriction})> chats,
+);
+
 /// The opening of a bot account.
 final class TelegramBotProvider extends TelegramProvider
     with ChatScan<BotNode, BotFolder>, BotScan {
@@ -43,16 +49,6 @@ final class TelegramBotProvider extends TelegramProvider
     final held = await abortable(cancel, connection());
     held.editBot((bot) => bot.without(key));
   });
-
-  /// Completes once the keyring holds the list of chats as it is now, after
-  /// [removeFolder] or a chat added by [BotLinks]. An error: the keyring did not
-  /// take it and it is only in memory; call again to retry. Not to be awaited
-  /// while the app holds the login of this account, which the write needs.
-  Future<Result<void, SourceError>> saved({required CancelToken cancel}) =>
-      TelegramProvider.result(() async {
-        final held = await abortable(cancel, connection());
-        await abortable(cancel, held.saved());
-      });
 
   /// What each chat of the list is, by folder key; a chat the bot no longer
   /// sees is left out. Asks Telegram no more than listing the folders does.

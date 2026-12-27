@@ -42,6 +42,7 @@ const ADS: u32 = f::messages::GetSponsoredMessages::CONSTRUCTOR_ID;
 const VIEW: u32 = f::messages::ViewSponsoredMessage::CONSTRUCTOR_ID;
 const CLICK: u32 = f::messages::ClickSponsoredMessage::CONSTRUCTOR_ID;
 const REPORT: u32 = f::messages::ReportSponsoredMessage::CONSTRUCTOR_ID;
+const COLORS: u32 = f::help::GetPeerColors::CONSTRUCTOR_ID;
 const TOKEN: &str = "1:abcdefghijklmnopqrstuvwxyz012345";
 
 type Delivered = Arc<Mutex<Vec<Vec<u8>>>>;
@@ -815,6 +816,11 @@ async fn a_channel_that_was_left_does_not_spoil_the_others() {
 }
 
 fn sponsored() -> Option<Vec<u8>> {
+    sponsored_with(&[None])
+}
+
+/// One message of each colour.
+fn sponsored_with(colors: &[Option<tl::enums::PeerColor>]) -> Option<Vec<u8>> {
     let text = "🎵 t.me/x and more";
     let link = tl::types::MessageEntityUrl {
         offset: 3,
@@ -842,7 +848,14 @@ fn sponsored() -> Option<Vec<u8>> {
             posts_between: Some(10),
             start_delay: None,
             between_delay: None,
-            messages: vec![ad.into()],
+            messages: colors
+                .iter()
+                .map(|color| {
+                    let mut ad = ad.clone();
+                    ad.color = color.clone();
+                    ad.into()
+                })
+                .collect(),
             chats: Vec::new(),
             users: Vec::new(),
         },
@@ -893,6 +906,142 @@ async fn sponsored_messages_are_read_and_their_three_reports_sent() {
         ),
         (1, 1, 0)
     );
+}
+
+fn numbered(color: i32) -> Option<tl::enums::PeerColor> {
+    let found = tl::types::PeerColor {
+        color: Some(color),
+        background_emoji_id: None,
+    };
+    Some(found.into())
+}
+
+/// The colour 9 with a dark one, 10 without.
+fn palette() -> Option<Vec<u8>> {
+    let set = |colors: Vec<i32>| Some(tl::types::help::PeerColorSet { colors }.into());
+    let option = |color_id, colors, dark_colors| {
+        tl::types::help::PeerColorOption {
+            hidden: false,
+            color_id,
+            colors,
+            dark_colors,
+            channel_min_level: None,
+            group_min_level: None,
+        }
+        .into()
+    };
+    let colors = vec![
+        option(3, set(vec![0x333333]), None),
+        option(9, set(vec![0x111111, 0x999999]), set(vec![0x222222])),
+        option(10, set(vec![0x444444]), None),
+    ];
+    let found = tl::types::help::PeerColors { hash: 1, colors };
+    Some(bytes(tl::enums::help::PeerColors::Colors(found)))
+}
+
+type Accent = (Option<i32>, Option<i32>, Option<i32>);
+
+async fn accents(client: &Client, chat: ChatId) -> Vec<Accent> {
+    let page = client.sponsored(chat).await.unwrap();
+    page.ads
+        .iter()
+        .map(|ad| (ad.color, ad.accent, ad.accent_dark))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_colours_of_the_palette_are_asked_for_once_and_only_when_named() {
+    let collectible: tl::enums::PeerColor = tl::types::PeerColorCollectible {
+        collectible_id: 1,
+        gift_emoji_id: 2,
+        background_emoji_id: 3,
+        accent_color: 0x555555,
+        colors: vec![1],
+        dark_accent_color: Some(0x666666),
+        dark_colors: None,
+    }
+    .into();
+    let server = Server::new();
+    // The six that are the app's own, and one that carries its accent.
+    server.on(ADS, sponsored_with(&[numbered(3), Some(collectible), None]));
+    server.on(
+        ADS,
+        sponsored_with(&[numbered(9), numbered(10), numbered(11)]),
+    );
+    server.on(COLORS, palette());
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = known(&client, 1);
+    assert_eq!(
+        accents(&client, chat).await,
+        [
+            (Some(3), None, None),
+            (None, Some(0x555555), Some(0x666666)),
+            (None, None, None),
+        ]
+    );
+    assert_eq!(server.count(COLORS), 0);
+    for _ in 0..2 {
+        assert_eq!(
+            accents(&client, chat).await,
+            [
+                (Some(9), Some(0x111111), Some(0x222222)),
+                (Some(10), Some(0x444444), Some(0x444444)),
+                (Some(11), None, None),
+            ]
+        );
+    }
+    assert_eq!(server.count(COLORS), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_palette_that_fails_costs_the_colour_and_not_the_message() {
+    let server = Server::new();
+    server.on(ADS, sponsored_with(&[numbered(9)]));
+    server.on(COLORS, rpc_error("FLOOD_WAIT_60"));
+    server.on(COLORS, palette());
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = known(&client, 1);
+    for _ in 0..2 {
+        assert_eq!(accents(&client, chat).await, [(Some(9), None, None)]);
+    }
+    assert_eq!(server.count(COLORS), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_palette_that_never_answers_costs_the_colour_and_not_the_message() {
+    let server = Server::new();
+    server.on(ADS, sponsored_with(&[numbered(9)]));
+    server.on(COLORS, None);
+    // The palette alone takes as long as the whole call may.
+    let (client, _) = client_within(Vec::new(), Duration::from_secs(4));
+    client
+        .open(Some(&stored(Kind::Account, &server.dcs())))
+        .await
+        .unwrap();
+    let chat = known(&client, 1);
+    // Both wait for the one request.
+    let (one, two) = tokio::join!(accents(&client, chat), accents(&client, chat));
+    assert_eq!(
+        [one, two],
+        [[(Some(9), None, None)], [(Some(9), None, None)]]
+    );
+    let asked = server.count(COLORS);
+    assert_eq!(accents(&client, chat).await, [(Some(9), None, None)]);
+    assert_eq!(server.count(COLORS), asked);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_ends_a_call_that_waits_for_the_palette() {
+    let server = Server::new();
+    server.on(ADS, sponsored_with(&[numbered(9)]));
+    server.on(COLORS, None);
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = known(&client, 1);
+    let waiting = Arc::clone(&client);
+    let call = tokio::spawn(async move { waiting.sponsored(chat).await });
+    until(|| server.count(COLORS) == 1).await;
+    client.close().await;
+    assert_eq!(kind(call.await.unwrap()), Some(FailureKind::Closed));
 }
 
 #[test]

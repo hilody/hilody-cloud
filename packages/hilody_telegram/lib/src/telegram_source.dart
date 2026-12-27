@@ -1,5 +1,6 @@
 import 'package:hilody_source_api/hilody_source_api.dart';
 
+import 'bot_browse.dart';
 import 'connection_pool.dart';
 import 'folder_browse.dart';
 import 'sign_in.dart';
@@ -44,7 +45,14 @@ final class TelegramSource extends TelegramCloudSource {
     required this.savedFolderName,
     super.schedule,
     this.now = DateTime.now,
+    this.onChats,
   });
+
+  /// Told of each page of the chat list as it is read, before the page is
+  /// handed out, for Telegram is not asked a second time: the folder key of a
+  /// channel does not tell it from a supergroup. Saved Messages is not among
+  /// them. It must be quick and must not throw.
+  final TelegramChatsSeen? onChats;
 
   /// The clock by which a scan walks a chat again.
   final DateTime Function() now;
@@ -57,7 +65,7 @@ final class TelegramSource extends TelegramCloudSource {
 
   @override
   TelegramAccountProvider open(CloudOpenRequest request) =>
-      TelegramAccountProvider(pool, request, savedFolderName, now);
+      TelegramAccountProvider(pool, request, savedFolderName, now, onChats);
 
   @override
   TelegramAccountBrowse? browse(StorageProvider provider, String accountUid) =>

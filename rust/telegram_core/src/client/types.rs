@@ -229,7 +229,12 @@ pub struct TgSponsored {
     pub links: Vec<TgTextLink>,
     pub photo: Option<TgFile>,
     pub media: Option<TgAdMedia>,
+    /// The number of a colour of Telegram's palette.
     pub color: Option<i32>,
+    /// The accent as 24 bit RGB, in a light theme and in a dark one. None for
+    /// the colours 0 to 6, which each app picks itself.
+    pub accent: Option<i32>,
+    pub accent_dark: Option<i32>,
     pub recommended: bool,
     pub can_report: bool,
     pub sponsor_info: Option<String>,

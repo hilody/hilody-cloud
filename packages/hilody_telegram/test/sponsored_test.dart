@@ -195,6 +195,29 @@ void channels() {
       expect(shown.positions(25), [0, 10]);
     });
 
+    test('a colour of the palette comes with its accents', () async {
+      rig.telegram.ads[channel] = const TgSponsoredPage(
+        ads: [
+          TgSponsored(
+            randomId: [9],
+            url: '',
+            title: '',
+            message: '',
+            buttonText: '',
+            color: 9,
+          ),
+        ],
+      );
+      rig.telegram.peerColors[9] = (light: 0x111111, dark: 0x222222);
+
+      final post = (await show()).cards.single.post;
+
+      expect(
+        [post.color, post.accent, post.accentDark],
+        [9, 0x111111, 0x222222],
+      );
+    });
+
     test('is asked again after five minutes, not before', () async {
       await show();
       now = now.add(const Duration(minutes: 4, seconds: 59));
