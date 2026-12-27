@@ -148,6 +148,21 @@ final class FakeTelegram {
   /// How many of the next searches answer with nothing, the total unchanged.
   int emptyAnswers = 0;
 
+  /// Runs before each search is answered.
+  void Function(TgChatId chat, TgFilter filter, int? before)? onSearch;
+
+  /// How many of the next first searches of a filter say it holds nothing.
+  final blankAnswers = <TgFilter, int>{};
+
+  /// Messages the client cannot read: the page that holds one fails.
+  final unreadable = <(TgChatId, int)>{};
+
+  /// Pages start this many messages too high.
+  int overlap = 0;
+
+  /// Messages that are counted and never sent.
+  final hidden = <(TgChatId, int)>{};
+
   /// Chats whose totals are guesses, or count this many more than they hold.
   final inexact = <TgChatId>{};
   final extraCount = <TgChatId, int>{};
@@ -549,6 +564,12 @@ final class FakeTelegramClient implements TelegramClient {
       before: before,
       limit: limit,
     ));
+    _server.onSearch?.call(chat, filter, before);
+    final blank = _server.blankAnswers[filter] ?? 0;
+    if (blank > 0 && before == null) {
+      _server.blankAnswers[filter] = blank - 1;
+      return const TgFilterPage(ids: [], files: [], count: 0);
+    }
     final documents = {
       for (final file in _documents(chat, filter)) file.message: file,
     };
@@ -562,8 +583,22 @@ final class FakeTelegramClient implements TelegramClient {
     final inexact = _server.inexact.contains(chat);
     var older = [
       for (final id in all)
-        if (before == null || id < before) id,
+        if ((before == null || id < before) &&
+            !_server.hidden.contains((chat, id)))
+          id,
     ];
+    if (before != null && _server.overlap > 0) {
+      older = [
+        ...all
+            .where((id) => id >= before)
+            .toList()
+            .reversed
+            .take(_server.overlap)
+            .toList()
+            .reversed,
+        ...older,
+      ];
+    }
     if (_server.emptyAnswers > 0) {
       _server.emptyAnswers--;
       older = [];
@@ -573,6 +608,9 @@ final class FakeTelegramClient implements TelegramClient {
       length = _server.shortPages.removeAt(0);
     }
     final ids = older.take(length).toList();
+    if (ids.any((id) => _server.unreadable.contains((chat, id)))) {
+      throw const TelegramFailure(TelegramFailureKind.protocol);
+    }
     return TgFilterPage(
       ids: ids,
       files: [
