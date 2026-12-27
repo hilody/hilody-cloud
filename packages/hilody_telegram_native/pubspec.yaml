@@ -1,0 +1,22 @@
+name: hilody_telegram_native
+description: "Builds the Telegram connection library in rust/ and bundles it."
+publish_to: none
+
+# Not a member of the workspace: it needs Flutter, and flutter_test pins a
+# test_api the other packages' `test` cannot use. It has its own lock.
+
+environment:
+  sdk: ^3.13.3
+  flutter: ">=3.47.4"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.0.0
+
+# No `flutter: plugin:` section yet: declaring platforms before their build
+# files exist would break the build of an app that takes this package.
