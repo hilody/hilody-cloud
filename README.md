@@ -8,17 +8,17 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_source_api` | Contracts of a remote source (browse, scan, sign-in, streams) and the network client they share. |
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
-| `hilody_telegram` | The two Telegram sources. Connections and reading a song so far, see [Telegram](#telegram). |
+| `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning and playing over a test double, see [Telegram](#telegram). |
 | `hilody_telegram_native` | Will build the Telegram connection library. Builds nothing yet. |
 
 ## Telegram
 
 **Not in the app yet.** Here are the connection library (`rust/telegram_core`), a
 command line program that tries it out (`rust/tg_probe`) and the start of the Dart
-side: `hilody_telegram` signs in, plays a song of a message, and lets a bot browse
-and scan its chats, all over a `TelegramClient` that only the test double
-implements. An account cannot browse or scan yet, and `hilody_telegram_native` is
-empty. No released Hilody can sign in to Telegram.
+side: `hilody_telegram` signs in, plays a song of a message, and browses and scans
+the chats of a bot or an account, all over a `TelegramClient` that only the test
+double implements. `hilody_telegram_native` is empty. No released Hilody can sign
+in to Telegram.
 
 ### What the two sources will do
 
