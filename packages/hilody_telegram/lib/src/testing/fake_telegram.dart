@@ -450,7 +450,14 @@ final class FakeTelegramClient implements TelegramClient {
   Future<TgFile?> file(TgChatId chat, int message) async {
     await _call('file');
     if (_server.accountKeys.contains(_key)) _open(chat);
-    final f = _server._files[(chat, message)]?.$1;
+    var f = _server._files[(chat, message)]?.$1;
+    // Asked by the id alone: these chats share one row of ids.
+    if (f == null && chat.kind != TgChatKind.channel) {
+      for (final MapEntry(key: (of, id), value: (file, _))
+          in _server._files.entries) {
+        if (id == message && of.kind != TgChatKind.channel) f = file;
+      }
+    }
     return f == null ? null : _copy(f);
   }
 

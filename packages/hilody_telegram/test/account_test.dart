@@ -124,6 +124,34 @@ void main() {
     expect(rig.telegram.count('marks'), 0);
   });
 
+  test('a locator opens no private chat either', () async {
+    post(1, chat: person);
+    post(2, chat: self);
+    const locator = 'u66/1/song1.mp3';
+    for (final result in [
+      await provider.openRange(locator, start: 0, cancel: cancel),
+      await provider.fetchCover(locator, cancel: cancel),
+      await provider.mayKeep(locator, cancel: cancel),
+    ]) {
+      expect(errorOf(result).kind, SourceErrorKind.notFound);
+      expect(errorOf(result).trackGone, isFalse);
+    }
+    expect(rig.telegram.count('file'), 0);
+    // Nor under the key of a chat that shares its row of ids.
+    for (final folder in ['u1111', 'g3']) {
+      final result = await provider.openRange(
+        '$folder/1/song1.mp3',
+        start: 0,
+        cancel: cancel,
+      );
+      expect(errorOf(result).kind, SourceErrorKind.notFound);
+    }
+    // Saved Messages is the one that is read.
+    await drain(
+      await provider.openRange('u1111/2/song2.mp3', start: 0, cancel: cancel),
+    );
+  });
+
   test('Saved Messages shows its songs', () async {
     post(2, chat: self);
     expect(await songs('u1111'), ['song2.mp3']);

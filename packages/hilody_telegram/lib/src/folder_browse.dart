@@ -54,6 +54,26 @@ final class TelegramAccountProvider extends TelegramProvider
     return user.id;
   }
 
+  /// A locator may come from anywhere: a private chat is not read by one either.
+  @override
+  Future<TgFile?> readMessage(
+    TelegramConnection held,
+    (TgChatId, int) at,
+    SourcePriority priority,
+    CancelToken cancel,
+  ) async {
+    if (at.$1.kind == TgChatKind.user) await me(held, priority, cancel);
+    if (unreadChat(held, at.$1, null)) {
+      throw const SourceError(SourceErrorKind.notFound);
+    }
+    final file = await super.readMessage(held, at, priority, cancel);
+    // Private chats, Saved Messages and basic groups share one row of ids.
+    if (file != null && file.chat != at.$1) {
+      throw const SourceError(SourceErrorKind.notFound);
+    }
+    return file;
+  }
+
   /// One page of the chats that hold music; their access hashes are noted.
   Future<TgChatPage> _chats(
     TelegramConnection held,
