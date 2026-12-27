@@ -1,13 +1,17 @@
+import 'kept_state.dart';
 import 'locator.dart';
 import 'telegram_client.dart';
 
 /// What a bot account keeps beside its session, in the same keyring entry: the
 /// owner and, per folder key, the highest message id known. No name.
-final class BotState {
+final class BotState implements KeptState {
   const BotState({this.owner, this.chats = const {}});
 
   /// The key of this part in the stored login.
-  static const field = 'bot';
+  static const key = 'bot';
+
+  @override
+  String get field => key;
 
   final int? owner;
   final Map<String, int> chats;
@@ -26,6 +30,7 @@ final class BotState {
     );
   }
 
+  @override
   Map<String, Object?> toJson() => {'owner': owner, 'chats': chats};
 
   String? get ownerFolder =>

@@ -5,6 +5,7 @@ import 'bot_scan.dart';
 import 'connection_pool.dart';
 import 'file_name.dart';
 import 'locator.dart';
+import 'scan_pass.dart';
 import 'telegram_client.dart';
 import 'telegram_provider.dart';
 
@@ -18,7 +19,8 @@ const _maxAsks = 5;
 const _sweep = 200;
 
 /// The opening of a bot account.
-final class TelegramBotProvider extends TelegramProvider with BotScan {
+final class TelegramBotProvider extends TelegramProvider
+    with ChatScan<BotNode, BotFolder>, BotScan {
   TelegramBotProvider(super.pool, super.request, this._ownerName, this.now);
 
   @override
@@ -184,15 +186,7 @@ final class TelegramBotBrowse implements FolderCloudBrowse {
       folders: const [],
       files: [
         for (final (file, locator) in page.items)
-          CloudSongItem(
-            accountUid: _accountUid,
-            locator: locator,
-            relPath: '',
-            // As a scan has it, so that the two name one song.
-            revision: encodeRemoteRevision(remoteEntry(file, locator)),
-            sizeBytes: file.size,
-            sidecarsListed: true,
-          ),
+          songItem(_accountUid, file, locator),
       ],
       nextPageToken: page.nextPageToken,
     );

@@ -104,6 +104,7 @@ class Rig {
   }
 
   static const ownerName = 'Sent to the fake bot';
+  static const savedName = 'Fake saved messages';
 
   final time = ManualTime();
   late final telegram = FakeTelegram(schedule: time.schedule);
@@ -112,6 +113,7 @@ class Rig {
   late final TelegramBotSource source;
   late final accounts = TelegramSource(
     telegram.client,
+    savedFolderName: () => savedName,
     schedule: time.schedule,
   );
 

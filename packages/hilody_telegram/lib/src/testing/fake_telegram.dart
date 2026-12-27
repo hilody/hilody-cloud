@@ -64,7 +64,8 @@ final class FakeTelegram {
   // What a bot sees.
   String botUsername = 'fake_bot';
 
-  /// Channels and groups the bot belongs to.
+  /// The chats of whoever is signed in: for a bot the channels and groups it
+  /// belongs to, for an account its dialog list, private chats among them.
   final chats = <TgChatId, TgChat>{};
 
   /// The chat of each username; one not in [chats] is refused as not a member.
@@ -115,8 +116,70 @@ final class FakeTelegram {
   /// `/start` messages: the sender, its id, the text, its place in the box.
   final starts = <({int user, int message, String text, int at})>[];
 
-  void join(TgChatId chat, String title, {bool forum = false}) =>
-      chats[chat] = TgChat(id: chat, title: title, forum: forum);
+  void join(
+    TgChatId chat,
+    String title, {
+    bool forum = false,
+    String? restriction,
+  }) => chats[chat] = TgChat(
+    id: chat,
+    title: title,
+    forum: forum,
+    accessHash: chat.kind == TgChatKind.channel ? 1000 + chat.id : 0,
+    restriction: restriction,
+  );
+
+  // What an account sees.
+
+  /// Sessions of accounts: theirs are the only ones that may call what only an
+  /// account does, and they may call nothing of a bot.
+  final accountKeys = <String>{'fake-account'};
+
+  /// Chats a fault of which fails every request about them.
+  final spoiled = <TgChatId, TelegramFailureKind>{};
+
+  /// Channels the server has no dialog for: `marks` leaves them out.
+  final noDialog = <TgChatId>{};
+  int chatPage = 100;
+
+  /// Lengths the next full searches are cut to: short pages.
+  final shortPages = <int>[];
+
+  /// How many of the next searches answer with nothing, the total unchanged.
+  int emptyAnswers = 0;
+
+  /// Runs before each search is answered.
+  void Function(TgChatId chat, TgFilter filter, int? before)? onSearch;
+
+  /// How many of the next first searches of a filter say it holds nothing.
+  final blankAnswers = <TgFilter, int>{};
+
+  /// Messages the client cannot read: the page that holds one fails.
+  final unreadable = <(TgChatId, int)>{};
+
+  /// Pages start this many messages too high.
+  int overlap = 0;
+
+  /// Messages that are counted and never sent.
+  final hidden = <(TgChatId, int)>{};
+
+  /// Chats whose totals are guesses, or count this many more than they hold.
+  final inexact = <TgChatId>{};
+  final extraCount = <TgChatId, int>{};
+
+  /// Ids answered as `messageEmpty`.
+  final emptyMessages = <(TgChatId, int)>{};
+
+  final searches =
+      <({TgChatId chat, TgFilter filter, int? before, int limit})>[];
+  final markBatches = <List<TgChatId>>[];
+
+  /// Requests left before every one of them is refused, on any command; null
+  /// is no limit. It comes back [waitSeconds] after it ran out.
+  int? allowance;
+  int allowanceBurst = 10;
+  int waitSeconds = 8;
+  Timer? _allowed;
 
   /// A message with no document.
   void say(TgChatId chat, int message) {
@@ -140,6 +203,11 @@ final class FakeTelegram {
 
   bool _holds(TgChatId chat, int message) =>
       _files.containsKey((chat, message)) || _texts.contains((chat, message));
+
+  int _newest(TgChatId chat) => [
+    ..._files.keys,
+    ..._texts,
+  ].where((m) => m.$1 == chat).fold(0, (top, m) => max(top, m.$2));
 
   FakeTelegramClient client() {
     final client = FakeTelegramClient._(this);
@@ -184,6 +252,9 @@ final class FakeTelegramClient implements TelegramClient {
   /// What [open] was given.
   TelegramLogin? openedWith;
 
+  /// The access hashes this connection knows.
+  final _known = <TgChatId, int>{};
+
   Future<void> _call(String method) async {
     if (closed) _server.afterClose.add(method);
     if (closed || !_opened) throw StateError('$method: not connected');
@@ -198,6 +269,21 @@ final class FakeTelegramClient implements TelegramClient {
     }
     final failures = _server.failures[method];
     if (failures != null && failures.isNotEmpty) throw failures.removeAt(0);
+    if (_server.allowance == null || method == 'open') return;
+    if (_server.allowance == 0) {
+      _server._allowed ??= _server.schedule(
+        Duration(seconds: _server.waitSeconds),
+        () {
+          _server._allowed = null;
+          _server.allowance = _server.allowanceBurst;
+        },
+      );
+      throw TelegramFailure(
+        TelegramFailureKind.rateLimited,
+        seconds: _server.waitSeconds,
+      );
+    }
+    _server.allowance = _server.allowance! - 1;
   }
 
   @override
@@ -237,6 +323,7 @@ final class FakeTelegramClient implements TelegramClient {
   SignInStep _done(TgUser user) {
     _stage = _Stage.done;
     final key = 'fake-session-${++_server._sessions}';
+    if (_bot != true) _server.accountKeys.add(key);
     _use(key);
     _server._users[key] = user;
     changeLogin({'key': key});
@@ -346,6 +433,9 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgUser> me() async {
     await _call('me');
+    if (_server.accountKeys.contains(_key)) {
+      return _server._users[_key] ?? _server.user;
+    }
     return _server._users[_key] ??
         TgUser(
           id: _server.user.id,
@@ -364,7 +454,15 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgFile?> file(TgChatId chat, int message) async {
     await _call('file');
-    final f = _server._files[(chat, message)]?.$1;
+    if (_server.accountKeys.contains(_key)) _open(chat);
+    var f = _server._files[(chat, message)]?.$1;
+    // Asked by the id alone: these chats share one row of ids.
+    if (f == null && chat.kind != TgChatKind.channel) {
+      for (final MapEntry(key: (of, id), value: (file, _))
+          in _server._files.entries) {
+        if (id == message && of.kind != TgChatKind.channel) f = file;
+      }
+    }
     return f == null ? null : _copy(f);
   }
 
@@ -393,9 +491,157 @@ final class FakeTelegramClient implements TelegramClient {
   /// way round does at a sign-in.
   Future<void> _asBot(String method) async {
     await _call(method);
-    if (_server._users[_key] case final user? when user.username == null) {
+    if (_server.accountKeys.contains(_key)) {
       throw StateError('$method: not a bot');
     }
+  }
+
+  Future<void> _asAccount(String method) async {
+    await _call(method);
+    if (!_server.accountKeys.contains(_key)) {
+      throw StateError('$method: not an account');
+    }
+  }
+
+  /// What a request about [chat] meets before its answer.
+  void _open(TgChatId chat) {
+    if (_server.spoiled[chat] case final kind?) throw TelegramFailure(kind);
+    if (chat.kind == TgChatKind.user) return;
+    final found = _server.chats[chat];
+    if (found == null || found.restriction != null) {
+      throw const TelegramFailure(TelegramFailureKind.notFound);
+    }
+    if (chat.kind == TgChatKind.channel && _known[chat] != found.accessHash) {
+      throw const TelegramFailure(TelegramFailureKind.chatUnknown);
+    }
+  }
+
+  @override
+  Future<TgChatPage> chats({String? token}) async {
+    await _asAccount('chats');
+    final all = _server.chats.values.toList();
+    final from = int.parse(token ?? '0');
+    final to = min(from + _server.chatPage, all.length);
+    final page = all.sublist(from, to);
+    remember({
+      for (final chat in page)
+        if (chat.id.kind == TgChatKind.channel) chat.id: chat.accessHash,
+    });
+    return TgChatPage(page, next: to < all.length ? '$to' : null);
+  }
+
+  @override
+  void remember(Map<TgChatId, int> hashes) => _known.addAll(hashes);
+
+  @override
+  Future<Map<TgChatId, int>> marks(List<TgChatId> chats) async {
+    await _asAccount('marks');
+    if (chats.length > 100) throw StateError('marks: too many chats');
+    _server.markBatches.add(chats);
+    chats.forEach(_open);
+    return {
+      for (final chat in chats)
+        if (!_server.noDialog.contains(chat))
+          chat: chat.kind == TgChatKind.channel
+              ? _server._log(chat).length + 1
+              : _server._newest(chat),
+    };
+  }
+
+  /// The documents of [chat] under [filter], or all of them, newest first.
+  List<TgFile> _documents(TgChatId chat, [TgFilter? filter]) => [
+    for (final (file, _) in _server._files.values)
+      if (file.chat == chat &&
+          !file.voice &&
+          (filter == null || file.music == (filter == TgFilter.music)))
+        file,
+  ]..sort((a, b) => b.message.compareTo(a.message));
+
+  @override
+  Future<TgFilterPage> files(
+    TgChatId chat,
+    TgFilter filter, {
+    int? before,
+    int limit = 100,
+  }) async {
+    await _asAccount('files');
+    _open(chat);
+    if (limit > 100) throw StateError('files: too many');
+    _server.searches.add((
+      chat: chat,
+      filter: filter,
+      before: before,
+      limit: limit,
+    ));
+    _server.onSearch?.call(chat, filter, before);
+    final blank = _server.blankAnswers[filter] ?? 0;
+    if (blank > 0 && before == null) {
+      _server.blankAnswers[filter] = blank - 1;
+      return const TgFilterPage(ids: [], files: [], count: 0);
+    }
+    final documents = {
+      for (final file in _documents(chat, filter)) file.message: file,
+    };
+    final empty = [
+      if (filter == TgFilter.document)
+        for (final (of, id) in _server.emptyMessages)
+          if (of == chat) id,
+    ];
+    final all = [...documents.keys, ...empty]..sort((a, b) => b.compareTo(a));
+    final count = all.length + (_server.extraCount[chat] ?? 0);
+    final inexact = _server.inexact.contains(chat);
+    var older = [
+      for (final id in all)
+        if ((before == null || id < before) &&
+            !_server.hidden.contains((chat, id)))
+          id,
+    ];
+    if (before != null && _server.overlap > 0) {
+      older = [
+        ...all
+            .where((id) => id >= before)
+            .toList()
+            .reversed
+            .take(_server.overlap)
+            .toList()
+            .reversed,
+        ...older,
+      ];
+    }
+    if (_server.emptyAnswers > 0) {
+      _server.emptyAnswers--;
+      older = [];
+    }
+    var length = limit;
+    if (limit == 100 && older.isNotEmpty && _server.shortPages.isNotEmpty) {
+      length = _server.shortPages.removeAt(0);
+    }
+    final ids = older.take(length).toList();
+    if (ids.any((id) => _server.unreadable.contains((chat, id)))) {
+      throw const TelegramFailure(TelegramFailureKind.protocol);
+    }
+    return TgFilterPage(
+      ids: ids,
+      files: [
+        for (final id in ids)
+          if (documents[id] case final file?) _copy(file),
+      ],
+      count: count,
+      inexact: inexact,
+      empty: ids.any(empty.contains),
+    );
+  }
+
+  @override
+  Future<List<TgFile>> filesBefore(TgChatId chat, int message) async {
+    await _asAccount('filesBefore');
+    _open(chat);
+    return [
+      for (final file in _documents(
+        chat,
+      ).where((file) => file.message <= message).take(100))
+        _copy(file),
+    ];
   }
 
   @override

@@ -12,7 +12,7 @@ const _gone = SourceError(SourceErrorKind.notFound, trackGone: true);
 
 /// One opening of an account, of either source. It takes its connection at the
 /// first call and gives it back at [close].
-base class TelegramProvider
+abstract base class TelegramProvider
     implements
         StorageProvider,
         ClosableProvider,
@@ -53,6 +53,15 @@ base class TelegramProvider
     return held.call(priority, cancel, request);
   }
 
+  /// A request about one chat.
+  Future<T> onChat<T>(
+    TelegramConnection held,
+    SourcePriority priority,
+    CancelToken cancel,
+    Future<T> Function(TelegramClient client) request, {
+    bool paced = false,
+  }) => held.call(priority, cancel, request, paced: paced);
+
   /// The file of [locator], or null when its message is gone. Remembered, as a
   /// locator holds no file id.
   Future<TgFile?> _file(
@@ -69,7 +78,7 @@ base class TelegramProvider
       if (known != null) return known;
     }
     final file = again
-        ? await held.call(priority, cancel, (c) => c.file(at.$1, at.$2))
+        ? await onChat(held, priority, cancel, (c) => c.file(at.$1, at.$2))
         : await readMessage(held, at, priority, cancel);
     file == null ? held.files.remove(at) : held.files[at] = file;
     return file;
@@ -81,7 +90,7 @@ base class TelegramProvider
     (TgChatId, int) at,
     SourcePriority priority,
     CancelToken cancel,
-  ) => held.call(priority, cancel, (c) => c.file(at.$1, at.$2));
+  ) => onChat(held, priority, cancel, (c) => c.file(at.$1, at.$2));
 
   /// [_file] for reading: throws when it is gone or must not be shown.
   Future<TgFile> _readable(
@@ -199,15 +208,6 @@ base class TelegramProvider
     String locator, {
     required CancelToken cancel,
   }) async => const Ok(null);
-
-  /// Browsing an account is not built yet, and the contract has no way to leave
-  /// it out.
-  @override
-  Future<Result<CloudFolderPage, SourceError>> browseFolders(
-    String? folderId, {
-    String? pageToken,
-    required CancelToken cancel,
-  }) async => const Err(SourceError(SourceErrorKind.protocol));
 
   @override
   Future<Result<bool, SourceError>> mayKeep(

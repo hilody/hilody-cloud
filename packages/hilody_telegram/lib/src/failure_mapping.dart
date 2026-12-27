@@ -18,7 +18,8 @@ SourceError toSourceError(TelegramFailure failure) => switch (failure.kind) {
   ),
   TelegramFailureKind.timeout => const SourceError(SourceErrorKind.timeout),
   TelegramFailureKind.network => const SourceError(SourceErrorKind.unreachable),
-  TelegramFailureKind.notFound => const SourceError(SourceErrorKind.notFound),
+  TelegramFailureKind.notFound || TelegramFailureKind.chatUnknown =>
+    const SourceError(SourceErrorKind.notFound),
   TelegramFailureKind.closed => const SourceError(SourceErrorKind.cancelled),
   // Those of a sign-in do not reach a source.
   _ => const SourceError(SourceErrorKind.protocol),

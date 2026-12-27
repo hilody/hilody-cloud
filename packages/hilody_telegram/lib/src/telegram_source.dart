@@ -1,10 +1,10 @@
 import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'connection_pool.dart';
+import 'folder_browse.dart';
 import 'sign_in.dart';
 import 'telegram_client.dart';
 import 'telegram_kind.dart';
-import 'telegram_provider.dart';
 
 /// What the two Telegram sources share. Keep one object per source: it holds
 /// the connections.
@@ -21,11 +21,11 @@ abstract base class TelegramCloudSource implements CloudSource {
   CloudSourceTraits get traits => const CloudSourceTraits(
     browseView: CloudBrowseView.folder,
     savesCollections: false,
-    scansIntoLibrary: false,
+    scansIntoLibrary: true,
     hasFileNames: true,
     refreshesSongs: false,
     loginInKeyring: true,
-    songsDirectlyInFolder: false,
+    songsDirectlyInFolder: true,
   );
 
   /// Telegram has no address.
@@ -35,21 +35,35 @@ abstract base class TelegramCloudSource implements CloudSource {
 
   @override
   bool sameServer(String rootA, String rootB) => true;
-
-  @override
-  StorageProvider open(CloudOpenRequest request) =>
-      TelegramProvider(pool, request);
-
-  @override
-  Object? browse(StorageProvider provider, String accountUid) => null;
 }
 
 /// A Telegram account.
 final class TelegramSource extends TelegramCloudSource {
-  TelegramSource(super.clientFactory, {super.schedule});
+  TelegramSource(
+    super.clientFactory, {
+    required this.savedFolderName,
+    super.schedule,
+    this.now = DateTime.now,
+  });
+
+  /// The clock by which a scan walks a chat again.
+  final DateTime Function() now;
+
+  /// "Saved Messages", in the words of the app.
+  final String Function() savedFolderName;
 
   @override
   String get kind => TelegramKind.account;
+
+  @override
+  TelegramAccountProvider open(CloudOpenRequest request) =>
+      TelegramAccountProvider(pool, request, savedFolderName, now);
+
+  @override
+  TelegramAccountBrowse? browse(StorageProvider provider, String accountUid) =>
+      provider is TelegramAccountProvider
+      ? TelegramAccountBrowse(provider, accountUid)
+      : null;
 
   /// A new sign-in. [account] is the one being signed in again, if any.
   TelegramSignIn signIn({String? account}) =>

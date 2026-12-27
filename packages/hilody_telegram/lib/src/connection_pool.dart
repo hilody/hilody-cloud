@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
 
+import 'account_state.dart';
 import 'bot_state.dart';
 import 'failure_mapping.dart';
+import 'kept_state.dart';
 import 'request_gate.dart';
 import 'telegram_client.dart';
 
@@ -36,28 +38,43 @@ Future<T> abortable<T>(CancelToken cancel, Future<T> future) {
 }
 
 /// A stored login in its two parts: the session, which only the client reads
-/// and writes, and what a bot source keeps beside it.
-(TelegramLogin, BotState?) _split(Map<String, Object?> auth) => (
-  TelegramLogin({...auth}..remove(BotState.field)),
-  BotState.fromJson(auth[BotState.field]),
+/// and writes, and what the source keeps beside it.
+(TelegramLogin, KeptState?) _split(Map<String, Object?> auth) => (
+  TelegramLogin(
+    {...auth}
+      ..remove(BotState.key)
+      ..remove(AccountState.key),
+  ),
+  BotState.fromJson(auth[BotState.key]) ??
+      AccountState.fromJson(auth[AccountState.key]),
 );
 
 /// The one place where the two parts are put together again.
-Map<String, Object?> _merge(TelegramLogin session, BotState? bot) => {
+Map<String, Object?> _merge(TelegramLogin session, KeptState? kept) => {
   ...session.auth,
-  if (bot != null) BotState.field: bot.toJson(),
+  if (kept != null) kept.field: kept.toJson(),
 };
 
 /// The newest login of a key, and the writes of it to the keyring.
 final class _Saved {
-  _Saved(this.session, this.bot);
+  _Saved(this.session, this.kept);
   TelegramLogin session;
-  BotState? bot;
+  KeptState? kept;
 
   /// Goes up at every change; [written] is the last one the keyring took.
   int version = 0;
   int written = 0;
   Future<void> writes = Future.value();
+}
+
+/// What the scans of one sign-in learnt about chats, by id. It outlives a
+/// connection, not the app.
+final class ScanMemory {
+  /// Their mark could not be had the last time: asked alone.
+  final alone = <TgChatId>{};
+
+  /// When the chat list was last read for a chat and did not open it.
+  final unopened = <TgChatId, DateTime>{};
 }
 
 /// One connection per account and sign-in, shared and counted. The key of a
@@ -89,6 +106,7 @@ final class ConnectionPool {
   /// Logins that changed here, until their account signs out: the keyring may
   /// not have taken them yet, or an opening may have read it before it did.
   final _logins = <_Key, _Saved>{};
+  final _memories = <_Key, ScanMemory>{};
 
   static _Key? _keyOf(CloudOpenRequest request) {
     final uid = request.accountUid;
@@ -108,17 +126,17 @@ final class ConnectionPool {
     // Another opening may have made it while this one read.
     found = _shared[key];
     if (found != null) return found.._take();
-    final (session, bot) = _split(auth);
+    final (session, kept) = _split(auth);
     final saved = key == null
         ? null
-        : _logins.putIfAbsent(key, () => _Saved(session, bot));
+        : _logins.putIfAbsent(key, () => _Saved(session, kept));
     final connection = TelegramConnection._(
       this,
       key,
       store,
       saved?.session ?? session,
     ).._take();
-    connection._bot = bot;
+    connection._kept = kept;
     // A check opened from what the keyring holds has this key too.
     connection._see(session);
     if (key != null) _shared[key] = connection;
@@ -162,7 +180,10 @@ final class ConnectionPool {
   }
 
   /// The account of [request] has signed out.
-  void forget(CloudOpenRequest request) => _logins.remove(_keyOf(request));
+  void forget(CloudOpenRequest request) {
+    _logins.remove(_keyOf(request));
+    _memories.remove(_keyOf(request));
+  }
 
   /// [future], or [late] after [closeLimit]. [future] must not fail.
   Future<T> _limited<T>(Future<T> future, T late) {
@@ -202,19 +223,40 @@ final class TelegramConnection {
   // large library shows in memory.
   final files = <(TgChatId, int), TgFile>{};
 
+  late final ScanMemory memory = _key == null
+      ? ScanMemory()
+      : _pool._memories.putIfAbsent(_key, ScanMemory.new);
+
   TelegramLogin? _login;
 
   /// Null only for a sign-in that has not signed in.
   TelegramLogin? get login => _login;
 
   /// The part of the login of a connection without a key.
-  BotState? _bot;
+  KeptState? _kept;
 
-  BotState get bot => _pool._logins[_key]?.bot ?? _bot ?? const BotState();
+  KeptState? get _beside => _pool._logins[_key]?.kept ?? _kept;
+
+  BotState get bot => switch (_beside) {
+    final BotState bot => bot,
+    _ => const BotState(),
+  };
+
+  AccountState get account => switch (_beside) {
+    final AccountState account => account,
+    _ => const AccountState(),
+  };
 
   /// The whole login, as the keyring keeps it.
-  Map<String, Object?> get auth =>
-      _merge(_login!, _pool._logins[_key]?.bot ?? _bot);
+  Map<String, Object?> get auth => _merge(_login!, _beside);
+
+  /// The access hashes of the chat lists read on this connection, and the
+  /// running read of one.
+  final hashes = <TgChatId, int>{};
+  Future<void>? listing;
+
+  /// What Telegram says of the chats it forbids, by folder key.
+  final restricted = <String, String>{};
 
   /// The names of the folders asked for on this connection, by folder key.
   final names = <String, String>{};
@@ -264,6 +306,8 @@ final class TelegramConnection {
         _changes = client.loginChanges.listen(_changed);
         _opened = true;
         await client.open(_login);
+        final hashes = account.hashes;
+        if (hashes.isNotEmpty) client.remember(hashes);
       } catch (error) {
         final failure = asFailure(error);
         _fail(failure);
@@ -314,21 +358,26 @@ final class TelegramConnection {
     _seen.add(form);
     final key = _key;
     if (key == null || _store == null || _signedOut) return;
-    final saved = _pool._logins[key] ??= _Saved(login, _bot);
+    final saved = _pool._logins[key] ??= _Saved(login, _kept);
     saved.session = login;
     _later(saved);
   }
 
-  /// Changes what a bot keeps beside its session. Nothing waits for the keyring.
-  void editBot(BotState Function(BotState bot) edit) {
+  /// Changes what a source keeps beside its session. Nothing waits for the
+  /// keyring.
+  void editBot(BotState Function(BotState bot) edit) => _edit(bot, edit);
+
+  void editAccount(AccountState Function(AccountState account) edit) =>
+      _edit(account, edit);
+
+  void _edit<S extends KeptState>(S before, S Function(S) edit) {
     if (_signedOut) return;
-    final before = bot;
     final after = edit(before);
     if (identical(after, before)) return;
-    _bot = after;
+    _kept = after;
     final saved = _pool._logins[_key];
     if (saved == null) return;
-    saved.bot = after;
+    saved.kept = after;
     _later(saved);
   }
 
@@ -350,7 +399,7 @@ final class TelegramConnection {
     if (key == null || store == null || saved == null) return;
     final version = saved.version;
     if (saved.written == version) return;
-    final auth = _merge(saved.session, saved.bot);
+    final auth = _merge(saved.session, saved.kept);
     saved.writes = saved.writes.then((_) async {
       // A newer one, or a sign-out, came while this one waited its turn.
       if (_pool._logins[key] != saved ||

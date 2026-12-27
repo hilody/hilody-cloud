@@ -25,17 +25,6 @@ final class TelegramBotSource extends TelegramCloudSource {
   String get kind => TelegramKind.bot;
 
   @override
-  CloudSourceTraits get traits => const CloudSourceTraits(
-    browseView: CloudBrowseView.folder,
-    savesCollections: false,
-    scansIntoLibrary: true,
-    hasFileNames: true,
-    refreshesSongs: false,
-    loginInKeyring: true,
-    songsDirectlyInFolder: true,
-  );
-
-  @override
   TelegramBotProvider open(CloudOpenRequest request) =>
       TelegramBotProvider(pool, request, ownerFolderName, now);
 
