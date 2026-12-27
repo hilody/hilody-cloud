@@ -67,9 +67,19 @@ final class _Saved {
   Future<void> writes = Future.value();
 }
 
-/// What the scans of one sign-in learnt about chats, by id. It outlives a
-/// connection, not the app.
+/// The sponsored messages asked for one channel.
+final class SponsoredEntry {
+  late final Future<TgSponsoredPage> page;
+
+  /// When the answer came; null while it is waited for.
+  DateTime? at;
+}
+
+/// What the scans and pages of one sign-in learnt about chats, by id. It
+/// outlives a connection, not the app.
 final class ScanMemory {
+  final sponsored = <TgChatId, SponsoredEntry>{};
+
   /// Their mark could not be had the last time: asked alone.
   final alone = <TgChatId>{};
 
@@ -254,6 +264,9 @@ final class TelegramConnection {
   /// running read of one.
   final hashes = <TgChatId, int>{};
   Future<void>? listing;
+
+  /// The groups among the chats of [hashes] that have the kind of a channel.
+  final supergroups = <TgChatId>{};
 
   /// What Telegram says of the chats it forbids, by folder key.
   final restricted = <String, String>{};

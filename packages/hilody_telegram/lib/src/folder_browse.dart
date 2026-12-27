@@ -7,6 +7,7 @@ import 'connection_pool.dart';
 import 'file_name.dart';
 import 'locator.dart';
 import 'scan_pass.dart';
+import 'sponsored.dart';
 import 'telegram_client.dart';
 import 'telegram_provider.dart';
 
@@ -18,7 +19,7 @@ const _maxRounds = 3;
 /// The opening of a Telegram account. It shows Saved Messages, channels and
 /// groups, never a private chat or a bot.
 final class TelegramAccountProvider extends TelegramProvider
-    with ChatScan<AccountNode, AccountFolder>, AccountScan {
+    with ChatScan<AccountNode, AccountFolder>, AccountScan, AccountSponsored {
   TelegramAccountProvider(super.pool, super.request, this._savedName, this.now);
 
   @override
@@ -94,6 +95,9 @@ final class TelegramAccountProvider extends TelegramProvider
     for (final chat in chats) {
       final key = folderKey(chat.id);
       held.hashes[chat.id] = chat.accessHash;
+      chat.supergroup
+          ? held.supergroups.add(chat.id)
+          : held.supergroups.remove(chat.id);
       held.memory.unopened.remove(chat.id);
       if (chat.restriction case final reason?) {
         held.restricted[key] = reason;
