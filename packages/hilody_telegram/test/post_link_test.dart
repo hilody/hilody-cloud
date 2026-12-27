@@ -59,6 +59,7 @@ void main() {
       't.me/fake_name/99999999999',
       't.me/fake_name/x/45',
       't.me/%zz/45',
+      'tg://resolve?domain=%ff&post=45',
       'tg://resolve?post=45',
     ]) {
       expect(parsePostLink(text), isA<PostLinkInvalid>(), reason: text);

@@ -48,6 +48,12 @@ void main() {
     expect(songName(file(name: 'fake.mp3', mime: 'audio/flac')), 'fake.mp3');
     expect(songName(file(name: 'fake.bin')), 'fake.bin.mp3');
     expect(songName(file(name: 'fake', mime: 'audio/mp4')), 'fake.m4a');
+    expect(songName(file(name: 'fake', mime: 'audio/x-mp3')), 'fake.mp3');
+    expect(songName(file(name: 'fake', mime: 'audio/vnd.wave')), 'fake.wav');
+    expect(
+      songName(file(name: 'fake', mime: 'Audio/Ogg; codecs=opus')),
+      'fake.ogg',
+    );
     expect(songName(file(name: 'fake.wav', mime: 'text/plain')), 'fake.wav');
     expect(
       songName(file(name: null, mime: '', music: true, title: 'T')),

@@ -462,6 +462,9 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics) async {
     await _asBot('topicTitles');
+    if (!(_server.chats[chat]?.forum ?? false)) {
+      throw const TelegramFailure(TelegramFailureKind.protocol);
+    }
     return {for (final topic in topics) topic: ?_server.topics[(chat, topic)]};
   }
 

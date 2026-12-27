@@ -207,8 +207,14 @@ final class BotLinks {
           return connection.bot.ownerFolder!;
         }
       } on TelegramFailure catch (failure) {
-        if (failure.kind != TelegramFailureKind.rateLimited) rethrow;
-        wait = Duration(seconds: failure.seconds);
+        // Pressing Start leaves this app, and a phone may cut its network.
+        const passing = {
+          TelegramFailureKind.rateLimited,
+          TelegramFailureKind.network,
+          TelegramFailureKind.timeout,
+        };
+        if (!passing.contains(failure.kind)) rethrow;
+        if (failure.seconds > 0) wait = Duration(seconds: failure.seconds);
       }
       await connection.pause(wait, cancel);
     }

@@ -227,6 +227,43 @@ void main() {
       expect(unwrap(await link.owner), 'u42');
     });
 
+    test('is still waited for when the network was cut meanwhile', () async {
+      final link = await openOwnerLink();
+      await pump();
+      rig.telegram.failures['startedBy'] = [
+        const TelegramFailure(TelegramFailureKind.network),
+        const TelegramFailure(TelegramFailureKind.timeout),
+      ];
+      await rig.time.pass(BotLinks.pollEvery);
+      await rig.time.pass(BotLinks.pollEvery);
+      rig.telegram.start(42, '/start ${code(link)}', 1);
+      await rig.time.pass(BotLinks.pollEvery);
+      expect(unwrap(await link.owner), 'u42');
+    });
+
+    test('a new one takes the place of the last, whose library folder does '
+        'not bring them back', () async {
+      rig.login.value = {
+        'key': 'fake-key',
+        'bot': {
+          'owner': 66,
+          'chats': {'u66': 3},
+        },
+      };
+      final link = await openOwnerLink();
+      rig.telegram.start(42, '/start ${code(link)}', 6);
+      await rig.time.pass(BotLinks.pollEvery);
+      unwrap(await link.owner);
+      const now = {
+        'owner': 42,
+        'chats': {'u42': 6},
+      };
+      expect(await kept(), now);
+      final opened = provider as TelegramBotProvider;
+      unwrap(await opened.resetFolders(['u42', 'u66'], cancel: cancel));
+      expect(await kept(), now);
+    });
+
     test('only the songs of their chat are shown', () async {
       final link = await openOwnerLink();
       song(3, chat: stranger);
@@ -266,6 +303,17 @@ void main() {
       expect(rig.telegram.count('channels'), 1);
       rig.telegram.chats.remove(channel);
       expect(await root(), expected);
+    });
+
+    test('leaves out a topic of a group that has none any more', () async {
+      rig.login.value = {
+        'key': 'fake-key',
+        'bot': {
+          'chats': {'c7': 1, 'c8.3': 1},
+        },
+      };
+      rig.telegram.join(other, 'Fake group');
+      expect(await root(), [('c7', 'Fake channel')]);
     });
 
     test('fails when the names cannot be asked', () async {
@@ -364,6 +412,20 @@ void main() {
         expect(page.files, isNotEmpty);
       },
     );
+
+    test('a chat taken off the list while it is read stays off', () async {
+      await known(5);
+      song(6);
+      final hold = Completer<void>();
+      rig.telegram.holds['messagesById'] = hold.future;
+      final page = level('c7');
+      await pump();
+      final opened = provider as TelegramBotProvider;
+      unwrap(await opened.resetFolders([], cancel: cancel));
+      hold.complete();
+      await page;
+      expect(await kept(), {'owner': null, 'chats': <String, int>{}});
+    });
 
     test('a rate limit is an error, not an empty chat', () async {
       await known(1000);
@@ -477,6 +539,18 @@ void main() {
       keyring.complete();
       await kept();
       expect((rig.login.value!['bot']! as Map)['owner'], 42);
+    });
+
+    test('a list the keyring refused is kept for the next one', () async {
+      song(5);
+      await root();
+      rig.login.broken = true;
+      await add('t.me/c/7/5');
+      await Rig.close(provider);
+      await rig.time.pass(const Duration(seconds: 60));
+      rig.login.broken = false;
+      provider = rig.open();
+      expect(await root(), [('c7', 'Fake channel')]);
     });
 
     test('the list is remembered by the next connection', () async {

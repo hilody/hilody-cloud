@@ -70,7 +70,9 @@ final class TelegramBotProvider extends TelegramProvider {
             if (id == chat.id) topic: key,
         };
         final named = topics.keys.nonNulls.toList();
-        final titles = named.isEmpty
+        // Asking a group whose topics were turned off fails, and would hide
+        // every other chat.
+        final titles = named.isEmpty || !chat.forum
             ? const <int, String>{}
             : await held.call(
                 _priority,
@@ -122,7 +124,11 @@ final class TelegramBotProvider extends TelegramProvider {
     var high = int.tryParse(pageToken ?? '');
     if (pageToken == null) {
       top = await findTop(ask, known, sweep: _sweep, maxRequests: _maxAsks - 1);
-      held.editBot((bot) => bot.withChat(folder, top));
+      // A scan may have taken it off the list meanwhile.
+      held.editBot(
+        (bot) =>
+            bot.chats.containsKey(folder) ? bot.withChat(folder, top) : bot,
+      );
       high = top;
     } else if (high == null) {
       throw const SourceError(SourceErrorKind.protocol);
@@ -132,6 +138,8 @@ final class TelegramBotProvider extends TelegramProvider {
       final ids = idsBelow(high);
       final page = await ask(ids);
       for (final file in page.files) {
+        // Private chats of a bot share their ids: never a stranger's song.
+        if (file.chat != chat) continue;
         if (topic != null && file.topic != topic) continue;
         final name = songName(file);
         if (name == null) continue;

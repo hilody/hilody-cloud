@@ -6,27 +6,29 @@ import 'telegram_client.dart';
 
 const _maxBytes = 120;
 
+/// By MIME type, without `x-`, `vnd.` and parameters: a sender may write any.
 const _byMime = {
   'audio/mpeg': 'mp3',
   'audio/mp3': 'mp3',
   'audio/flac': 'flac',
-  'audio/x-flac': 'flac',
   'audio/mp4': 'm4a',
   'audio/m4a': 'm4a',
-  'audio/x-m4a': 'm4a',
   'audio/aac': 'aac',
   'audio/ogg': 'ogg',
   'audio/opus': 'opus',
   'audio/wav': 'wav',
-  'audio/x-wav': 'wav',
   'audio/wave': 'wav',
-  'audio/vnd.wave': 'wav',
   'audio/aiff': 'aiff',
-  'audio/x-aiff': 'aiff',
   'audio/ape': 'ape',
-  'audio/x-ape': 'ape',
-  'audio/x-wavpack': 'wv',
+  'audio/wavpack': 'wv',
 };
+
+String _plainMime(String type) => type
+    .toLowerCase()
+    .split(';')
+    .first
+    .trim()
+    .replaceFirst(RegExp(r'^audio/(x-|vnd\.)'), 'audio/');
 
 /// Without `/`, control characters and halves of a surrogate pair.
 String _clean(String? text) => String.fromCharCodes([
@@ -66,7 +68,7 @@ String? songName(TgFile file) {
     stem = stem.substring(0, stem.length - extension.length - 1);
   } else {
     final known =
-        _byMime[file.mimeType.toLowerCase()] ?? (file.music ? 'mp3' : null);
+        _byMime[_plainMime(file.mimeType)] ?? (file.music ? 'mp3' : null);
     if (known == null) return null;
     extension = known;
   }

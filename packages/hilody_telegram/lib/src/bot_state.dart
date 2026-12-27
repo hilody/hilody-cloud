@@ -46,8 +46,9 @@ final class BotState {
   }
 
   /// The list as the library folders [keys] have it: keys of another shape are
-  /// left out, and a known message id stays. A private chat among them is the
-  /// owner. The owner's chat stays listed even without a folder of its own.
+  /// left out, and a known message id stays. The owner's chat stays listed even
+  /// without a folder of its own. A private chat among them is the owner only
+  /// when none is known: it may be the folder of an earlier one.
   BotState fromFolders(Iterable<String> keys) {
     var next = owner == null
         ? const BotState()
@@ -57,9 +58,11 @@ final class BotState {
       if (parsed == null) continue;
       final (chat, _) = parsed;
       final top = chats[key] ?? 0;
-      next = chat.kind == TgChatKind.user
-          ? next.withOwner(chat.id, top)
-          : next.withChat(key, top);
+      if (chat.kind != TgChatKind.user) {
+        next = next.withChat(key, top);
+      } else if (owner == null) {
+        next = next.withOwner(chat.id, top);
+      }
     }
     return next;
   }
