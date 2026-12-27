@@ -2,12 +2,44 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../connection_pool.dart';
 import '../telegram_client.dart';
 
 /// Telegram in memory, as strict as the real one about what the sources do.
 /// A login is `{'key': <text>}`; the client of a second connection with a key
 /// in use revokes that key, as `AUTH_KEY_DUPLICATED` does.
 final class FakeTelegram {
+  /// [schedule] is the clock by which a QR link changes.
+  FakeTelegram({TelegramSchedule? schedule}) : schedule = schedule ?? Timer.new;
+
+  static const qrLife = Duration(seconds: 30);
+
+  final TelegramSchedule schedule;
+
+  /// What signing in an account takes; [password] null is no two-step one.
+  String phone = '9996621234';
+  String code = '22222';
+  bool codeExpired = false;
+  String? password;
+  SignInCode codeStep = const SignInCode(
+    via: CodeVia.app,
+    kind: CodeKind.digits,
+    length: 5,
+  );
+  TgUser user = const TgUser(id: 1111, name: 'Fake user');
+
+  /// The id of the bot of each token, and the tokens BotFather replaced.
+  final bots = <String, int>{};
+  final expiredTokens = <String>{};
+  int _sessions = 0;
+
+  /// Who signed in with each key.
+  final _users = <String, TgUser>{};
+
+  /// Calls that came after the client had closed: there must be none.
+  final afterClose = <String>[];
+  int _links = 0;
+
   final _files = <(TgChatId, int), (TgFile, Uint8List)>{};
   final _inUse = <String, FakeTelegramClient>{};
   final revoked = <String>{};
@@ -42,6 +74,8 @@ final class FakeTelegram {
   int count(String method) => calls.where((c) => c == method).length;
 }
 
+enum _Stage { start, code, password, qr, done }
+
 final class FakeTelegramClient implements TelegramClient {
   FakeTelegramClient._(this._server);
 
@@ -50,12 +84,20 @@ final class FakeTelegramClient implements TelegramClient {
   final _shutting = Completer<void>();
   String? _key;
   bool closed = false;
+  bool _opened = false;
+  _Stage _stage = _Stage.start;
+
+  /// A client signs in as one of the two.
+  bool? _bot;
+  StreamController<SignInStep>? _qr;
+  Timer? _rotate;
 
   /// What [open] was given.
   TelegramLogin? openedWith;
 
   Future<void> _call(String method) async {
-    if (closed || _key == null) throw StateError('$method: not connected');
+    if (closed) _server.afterClose.add(method);
+    if (closed || !_opened) throw StateError('$method: not connected');
     _server.calls.add(method);
     final hold = _server.holds[method];
     if (hold != null) await Future.any([hold, _shutting.future]);
@@ -70,18 +112,138 @@ final class FakeTelegramClient implements TelegramClient {
   }
 
   @override
-  Future<void> open(TelegramLogin login) async {
-    if (closed || _key != null) throw StateError('open: used client');
-    final key = login.auth['key']! as String;
-    _key = key;
+  Future<void> open(TelegramLogin? login) async {
+    if (closed || _opened) throw StateError('open: used client');
+    _opened = true;
     openedWith = login;
+    if (login != null) {
+      _stage = _Stage.done;
+      _use(login.auth['key']! as String);
+    }
+    await _call('open');
+  }
+
+  void _use(String key) {
+    _key = key;
     if (_server._inUse.containsKey(key)) {
       _server.duplicated = true;
       _server.revoked.add(key);
     } else {
       _server._inUse[key] = this;
     }
-    await _call('open');
+  }
+
+  Future<void> _signing(
+    String method,
+    Set<_Stage> at, {
+    bool bot = false,
+  }) async {
+    await _call(method);
+    if (!at.contains(_stage) || (_bot ?? bot) != bot) {
+      throw StateError('$method: not at this step');
+    }
+    _bot = bot;
+  }
+
+  SignInStep _done(TgUser user) {
+    _stage = _Stage.done;
+    final key = 'fake-session-${++_server._sessions}';
+    _use(key);
+    _server._users[key] = user;
+    changeLogin({'key': key});
+    return SignInDone(user);
+  }
+
+  SignInStep _firstFactorPassed() {
+    if (_server.password == null) return _done(_server.user);
+    _stage = _Stage.password;
+    return const SignInPassword(hint: 'Fake hint');
+  }
+
+  @override
+  Future<SignInStep> signInBot(String token) async {
+    await _signing('signInBot', {_Stage.start}, bot: true);
+    if (_server.expiredTokens.contains(token)) {
+      throw const TelegramFailure(TelegramFailureKind.tokenExpired);
+    }
+    final id = _server.bots[token];
+    if (id == null) throw const TelegramFailure(TelegramFailureKind.badToken);
+    return _done(TgUser(id: id, name: 'Fake bot'));
+  }
+
+  @override
+  Future<SignInStep> sendCode(String phone) async {
+    await _signing('sendCode', {_Stage.start});
+    if (phone != _server.phone) {
+      throw const TelegramFailure(TelegramFailureKind.phoneInvalid);
+    }
+    _stage = _Stage.code;
+    return _server.codeStep;
+  }
+
+  @override
+  Future<SignInStep> resendCode() async {
+    await _signing('resendCode', {_Stage.code});
+    if (!_server.codeStep.canResend) throw StateError('resendCode: no next');
+    _server.codeExpired = false;
+    return _server.codeStep;
+  }
+
+  @override
+  Future<SignInStep> submitCode(String code) async {
+    await _signing('submitCode', {_Stage.code});
+    if (_server.codeExpired) {
+      throw const TelegramFailure(TelegramFailureKind.codeExpired);
+    }
+    if (code != _server.code) {
+      throw const TelegramFailure(TelegramFailureKind.codeInvalid);
+    }
+    return _firstFactorPassed();
+  }
+
+  @override
+  Future<SignInStep> submitPassword(String password) async {
+    await _signing('submitPassword', {_Stage.password});
+    if (password != _server.password) {
+      throw const TelegramFailure(TelegramFailureKind.passwordInvalid);
+    }
+    return _done(_server.user);
+  }
+
+  @override
+  Stream<SignInStep> qr() {
+    final out = _qr = StreamController<SignInStep>();
+    out.onListen = () async {
+      try {
+        await _signing('qr', {_Stage.start, _Stage.qr});
+        _stage = _Stage.qr;
+        _showLink();
+      } catch (error) {
+        out.addError(error);
+        unawaited(out.close());
+      }
+    };
+    return out.stream;
+  }
+
+  void _showLink() {
+    if (closed) return;
+    _qr!.add(SignInQr('tg://login?token=fake-${++_server._links}'));
+    _rotate = _server.schedule(FakeTelegram.qrLife, _showLink);
+  }
+
+  /// Another device scans the link shown now.
+  void scan() {
+    if (_stage != _Stage.qr) throw StateError('scan: no link');
+    _rotate?.cancel();
+    _qr!.add(_firstFactorPassed());
+  }
+
+  @override
+  Future<void> cancelSignIn() async {
+    await _call('cancelSignIn');
+    _rotate?.cancel();
+    unawaited(_qr?.close());
   }
 
   @override
@@ -93,12 +255,13 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgUser> me() async {
     await _call('me');
-    return const TgUser(id: 1111, name: 'Fake user');
+    return _server._users[_key] ?? _server.user;
   }
 
   @override
   Future<void> logOut() async {
     await _call('logOut');
+    if (_key == null) throw StateError('logOut: not signed in');
     _server.revoked.add(_key!);
   }
 
@@ -159,6 +322,7 @@ final class FakeTelegramClient implements TelegramClient {
   Future<void> close() async {
     if (closed) throw StateError('close: already closed');
     closed = true;
+    _rotate?.cancel();
     _server.calls.add('close');
     if (!_shutting.isCompleted) _shutting.complete();
     await _server.holds['close'];

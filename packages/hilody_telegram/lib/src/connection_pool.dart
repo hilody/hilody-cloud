@@ -98,6 +98,26 @@ final class ConnectionPool {
     return connection;
   }
 
+  /// A connection of its own for a sign-in, to give back with [release] or
+  /// [shut]. [login] is null until it has signed in.
+  TelegramConnection own([TelegramLogin? login]) {
+    final connection = TelegramConnection._(this, null, null, login).._take();
+    _open.add(connection);
+    connection._start();
+    return connection;
+  }
+
+  /// [release] that tells whether the client has closed. One that threw is
+  /// asked once more; when false the key stays taken here.
+  Future<bool> shut(TelegramConnection connection) async {
+    await release(connection);
+    // No attempt left means it threw rather than hung.
+    if (!connection._closed.isCompleted && connection._attempt == null) {
+      await _limited(connection._close(), null);
+    }
+    return connection._closed.isCompleted;
+  }
+
   /// Completes at once for a shared connection: it stays for [linger]. One of
   /// its own is closed by then, unless its client takes over [closeLimit].
   Future<void> release(TelegramConnection connection) async {
@@ -134,14 +154,14 @@ final class ConnectionPool {
 /// A connection held by [ConnectionPool].
 final class TelegramConnection {
   TelegramConnection._(this._pool, this._key, this._store, this._login)
-    : _client = _pool._factory() {
-    _seen.add(jsonEncode(_login.auth));
+    : client = _pool._factory() {
+    _see(_login);
   }
 
   final ConnectionPool _pool;
   final _Key? _key;
   final StoredLogin? _store;
-  final TelegramClient _client;
+  final TelegramClient client;
   final _gate = RequestGate();
   final _closed = Completer<void>();
 
@@ -153,8 +173,10 @@ final class TelegramConnection {
   // large library shows in memory.
   final files = <(TgChatId, int), TgFile>{};
 
-  TelegramLogin _login;
-  TelegramLogin get login => _login;
+  TelegramLogin? _login;
+
+  /// Null only for a sign-in that has not signed in.
+  TelegramLogin? get login => _login;
   int _users = 0;
 
   /// No new user; says nothing about the client, see [_closed].
@@ -169,6 +191,10 @@ final class TelegramConnection {
 
   /// Completes when the client is open.
   late final Future<void> ready;
+
+  void _see(TelegramLogin? login) {
+    if (login != null) _seen.add(jsonEncode(login.auth));
+  }
 
   void _take() {
     _users++;
@@ -186,10 +212,10 @@ final class TelegramConnection {
         }
         // It may have changed while this one waited.
         _login = _pool._logins[_key]?.latest ?? _login;
-        _seen.add(jsonEncode(_login.auth));
-        _changes = _client.loginChanges.listen(_changed);
+        _see(_login);
+        _changes = client.loginChanges.listen(_changed);
         _opened = true;
-        await _client.open(_login);
+        await client.open(_login);
       } catch (error) {
         final failure = asFailure(error);
         _fail(failure);
@@ -235,6 +261,8 @@ final class TelegramConnection {
     for (final other in _pool._open) {
       if (other._seen.any(_seen.contains)) other._seen.add(form);
     }
+    // A sign-in had none to match itself by.
+    _seen.add(form);
     final key = _key;
     if (key == null || _store == null || _signedOut) return;
     (_pool._logins[key] ??= _Saved(login))
@@ -294,7 +322,7 @@ final class TelegramConnection {
       await ready;
     } catch (_) {}
     try {
-      await _client.close();
+      await client.close();
     } catch (_) {
       if (_opened) {
         _write();
@@ -326,7 +354,7 @@ final class TelegramConnection {
           throw const TelegramFailure(TelegramFailureKind.closed);
         }
         try {
-          return await request(_client);
+          return await request(client);
         } catch (error) {
           final failure = asFailure(error);
           if (failure.kind == TelegramFailureKind.loginRequired) _fail(failure);

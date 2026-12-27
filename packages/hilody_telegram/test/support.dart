@@ -99,11 +99,15 @@ class Rig {
     source = TelegramBotSource(telegram.client, schedule: time.schedule);
   }
 
-  final telegram = FakeTelegram();
   final time = ManualTime();
+  late final telegram = FakeTelegram(schedule: time.schedule);
   final login = FakeStoredLogin();
   final http = SourceHttpClient();
   late final TelegramBotSource source;
+  late final accounts = TelegramSource(
+    telegram.client,
+    schedule: time.schedule,
+  );
 
   StorageProvider open({
     String? accountUid = 'uid',
