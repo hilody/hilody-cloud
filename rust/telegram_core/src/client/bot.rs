@@ -135,6 +135,16 @@ impl Client {
         .await
     }
 
+    /// A new connection has no hash of a channel, and only `getChannels` is
+    /// known to take zero: a bot asks it before any other request naming one.
+    pub(super) async fn meet(&self, chat: ChatId) -> Result<(), Failure> {
+        let met = chat.kind != ChatKind::Channel || self.is_account() || self.hash(chat).is_some();
+        if !met && self.channels(&[chat]).await?.is_empty() {
+            return Err(Failure::of(FailureKind::NotFound));
+        }
+        Ok(())
+    }
+
     /// At most 100 ids. In the private chat of a user only its messages are
     /// files, while every message counts for the `top` of the page.
     pub async fn messages_by_id(&self, chat: ChatId, ids: &[i32]) -> Result<TgIdPage, Failure> {
@@ -179,6 +189,7 @@ impl Client {
                 let request = f::updates::GetState {};
                 return Ok(mark_of(link.connection.invoke(None, &request).await?));
             };
+            self.meet(chat).await?;
             let request = f::channels::GetFullChannel {
                 channel: bot::input(self.channel(chat)?),
             };
@@ -206,6 +217,7 @@ impl Client {
             if chat.kind == ChatKind::User {
                 return self.box_changes(since).await;
             }
+            self.meet(chat).await?;
             let link = self.signed_in()?;
             let page = log::read_page(&link.connection, self.channel(chat)?, since.pts, false)
                 .await
@@ -345,6 +357,7 @@ impl Client {
         topics: Vec<i32>,
     ) -> Result<BTreeMap<i32, String>, Failure> {
         self.run(async {
+            self.meet(chat).await?;
             let link = self.signed_in()?;
             bot::topic_titles(&link.connection, self.channel(chat)?, topics)
                 .await
