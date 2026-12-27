@@ -389,6 +389,19 @@ base mixin AccountScan
           reads[i].raw != reads[i].count ||
           reads[i].raw == 0 && node.total[i] > 0,
     );
+    if (!folder.resumed && !folder.unanswered) {
+      // A file that became music after the first search had passed it is under
+      // neither of the two.
+      final music = reads[TgFilter.music.index];
+      final now = await ask(
+        held,
+        cancel,
+        (c) => c.files(folder.chat, TgFilter.music),
+      );
+      final newer = now.ids.where((id) => id > music.newest).length;
+      folder.unanswered = now.count != music.raw + newer;
+      yield ScanBatch(entries: _songs(held, folder, now.files));
+    }
     node
       ..top = [for (final tally in reads) tally.newest]
       ..total = [for (final tally in reads) tally.count!]
@@ -423,22 +436,31 @@ base mixin AccountScan
           found = await page();
         }
         tally.add(found, floor[filter.index]);
-        final entries = <RemoteEntry>[];
-        for (final file in found.files) {
-          if (file.chat != chat) continue;
-          // Read again for its tags, 100 at a time: a large chat is not held
-          // in memory, and a replaced file is not read from it.
-          held.files.remove((chat, file.message));
-          final name = songName(file);
-          if (name == null) continue;
-          folder._listed = true;
-          entries.add(
-            remoteEntry(file, buildLocator(folder.key, file.message, name)),
-          );
-        }
+        final entries = _songs(held, folder, found.files);
         node.had |= folder.listedAny;
         yield ScanBatch(entries: entries, nodes: [folder.scanNode]);
       }
     }
+  }
+
+  List<RemoteEntry> _songs(
+    TelegramConnection held,
+    AccountFolder folder,
+    List<TgFile> files,
+  ) {
+    final entries = <RemoteEntry>[];
+    for (final file in files) {
+      if (file.chat != folder.chat) continue;
+      // Read again for its tags, 100 at a time: a large chat is not held in
+      // memory, and a replaced file is not read from it.
+      held.files.remove((folder.chat, file.message));
+      final name = songName(file);
+      if (name == null) continue;
+      folder._listed = true;
+      entries.add(
+        remoteEntry(file, buildLocator(folder.key, file.message, name)),
+      );
+    }
+    return entries;
   }
 }
