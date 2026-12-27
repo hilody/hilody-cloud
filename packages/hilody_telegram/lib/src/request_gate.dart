@@ -9,6 +9,13 @@ final class RequestGate {
   bool _scanning = false;
   Completer<void>? _changed;
 
+  /// Until none but a scan is out: for a scan that waited after its turn came.
+  Future<void> clear() async {
+    while (_ahead > 0) {
+      await (_changed ??= Completer<void>()).future;
+    }
+  }
+
   Future<T> run<T>(
     SourcePriority priority,
     Future<T> Function() request,

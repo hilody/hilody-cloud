@@ -418,7 +418,10 @@ final class TelegramConnection {
   }) => abortable(
     cancel,
     _gate.run(priority, () async {
-      if (paced) await _pace(cancel);
+      if (paced) {
+        await _pace(cancel);
+        await _gate.clear();
+      }
       var waited = false;
       while (true) {
         final dead = _dead;
