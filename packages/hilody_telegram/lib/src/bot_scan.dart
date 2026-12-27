@@ -202,10 +202,7 @@ base mixin BotScan on TelegramProvider
     final (chat, _) = parsed;
     final held = await abortable(cancel, connection());
     // A new sign-in starts with an empty list: the library rebuilds it.
-    if (!held.bot.chats.containsKey(folderKey) &&
-        (chat.kind != TgChatKind.user || held.bot.owner == null)) {
-      held.editBot((bot) => bot.fromFolders([...bot.chats.keys, folderKey]));
-    }
+    held.editBot((bot) => bot.withFolder(folderKey));
     if (_strange(held, chat)) {
       return const ScanProbe(caps: _caps, rootEtag: _unread);
     }
