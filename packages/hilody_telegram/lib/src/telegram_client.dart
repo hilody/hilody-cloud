@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'post_link.dart';
+
 /// The only door to the connection library. One object is one connection.
 /// Every failed call throws a [TelegramFailure].
 abstract interface class TelegramClient {
@@ -37,6 +39,32 @@ abstract interface class TelegramClient {
   /// bytes asked stay inside one block of 1 MB.
   Future<Uint8List> part(TgFile file, int offset, int limit);
   Future<Uint8List?> thumbnail(TgFile file);
+
+  // Reading as a bot. A private channel is asked with access hash 0.
+
+  /// The channel or supergroup of [link], which the bot must belong to. Fails as
+  /// `notMember` (also for a public channel it could read), `basicGroup`,
+  /// `notAChannel`, or `notFound` for a username nobody has.
+  Future<TgChat> chatOf(TgPostLink link);
+
+  /// Those of [chats] the bot still sees: one `channels.getChannels`.
+  Future<List<TgChat>> channels(List<TgChatId> chats);
+
+  /// At most 100 ids. In the private chat of a user only its messages are
+  /// files, while every message counts for the `top` of the page.
+  Future<TgIdPage> messagesById(TgChatId chat, List<int> ids);
+
+  /// Where the box of the private chats stands now.
+  Future<TgMark> mark();
+
+  /// The next part of the change log of a channel, about 100 messages.
+  Future<TgChanges> changes(TgChatId chat, TgMark since);
+
+  /// The first `/start <code>` sent to the bot after [since], if any.
+  Future<TgOwner?> startedBy(String code, TgMark since);
+
+  /// The titles of the forum topics the server still knows.
+  Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics);
 
   /// Completes once the connection is fully closed; pending calls fail as
   /// `closed`. No call follows. When it throws, the key counts as still in use
@@ -121,15 +149,75 @@ final class SignInFailed extends SignInStep {
 }
 
 final class TgUser {
-  const TgUser({required this.id, required this.name});
+  const TgUser({required this.id, required this.name, this.username});
   final int id;
   final String name;
+  final String? username;
 }
 
 enum TgChatKind { user, group, channel }
 
 /// Each kind numbers its chats on its own.
 typedef TgChatId = ({TgChatKind kind, int id});
+
+final class TgChat {
+  const TgChat({required this.id, required this.title, this.forum = false});
+  final TgChatId id;
+  final String title;
+
+  /// A group with topics.
+  final bool forum;
+}
+
+/// A place in a change log.
+final class TgMark {
+  const TgMark(this.pts, {this.qts = 0, this.date = 0});
+  final int pts;
+  final int qts;
+  final int date;
+}
+
+/// What an ask by ids brought.
+final class TgIdPage {
+  const TgIdPage({
+    required this.files,
+    required this.answered,
+    required this.top,
+  });
+
+  /// Every document among them, a song or not.
+  final List<TgFile> files;
+
+  /// Ids that got an answer: a message, a service one or none.
+  final int answered;
+
+  /// The highest id asked that holds a message, 0 if none does.
+  final int top;
+}
+
+final class TgChanges {
+  const TgChanges({
+    this.files = const [],
+    required this.next,
+    this.done = false,
+    this.tooLong = false,
+  });
+
+  /// Documents added or edited.
+  final List<TgFile> files;
+  final TgMark next;
+  final bool done;
+
+  /// The log no longer reaches back to the place asked from.
+  final bool tooLong;
+}
+
+/// Who opened the link of the bot, and the message that did.
+final class TgOwner {
+  const TgOwner({required this.id, required this.message});
+  final int id;
+  final int message;
+}
 
 final class TgFile {
   const TgFile({
@@ -142,6 +230,12 @@ final class TgFile {
     this.noForwards = false,
     this.ttlPeriod = false,
     this.ttlSeconds = false,
+    this.name,
+    this.title,
+    this.performer,
+    this.music = false,
+    this.voice = false,
+    this.topic = 1,
   });
 
   final TgChatId chat;
@@ -161,6 +255,18 @@ final class TgFile {
 
   /// The media can only be opened for a while.
   final bool ttlSeconds;
+
+  /// The file name, the title and the performer, where the message has them.
+  final String? name;
+  final String? title;
+  final String? performer;
+
+  /// Sent as music, not as a plain document.
+  final bool music;
+  final bool voice;
+
+  /// The forum topic; 1 is the general one, and every chat without topics.
+  final int topic;
 }
 
 enum TelegramFailureKind {
@@ -172,6 +278,15 @@ enum TelegramFailureKind {
 
   /// The chat cannot be seen.
   notFound,
+
+  // Adding a channel to a bot.
+  notMember,
+
+  /// A group of the old kind: its messages have no ids of their own.
+  basicGroup,
+
+  /// The link names a person or a bot.
+  notAChannel,
   fileReferenceExpired,
   protocol,
 
