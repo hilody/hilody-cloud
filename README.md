@@ -52,7 +52,10 @@ The app will connect through the Telegram API.
   when the keyring refuses. Do not await it while holding the login of that account.
 - `TelegramSource(onChats:)` says of each chat of an account, page by page as the
   list is read, whether it is a channel, a supergroup or a group, and what Telegram
-  says of one it forbids.
+  says of one it forbids. Its first argument is the account, for what Telegram
+  forbids differs from one account to another.
+- `SponsoredCard.viewed()` reports a message once while the answer of its channel
+  is kept (5 minutes), however often the channel is opened in that time.
 - The bot's folders are listed as added (the songs sent to the bot first), and
   `chatTypes()` says which is a channel, a supergroup or a private chat. A new
   sign-in starts the list again, in the order of the scan.

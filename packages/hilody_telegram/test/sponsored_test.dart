@@ -320,12 +320,32 @@ void channels() {
       }
     });
 
-    test('a view is reported once on each showing', () async {
+    test('a view is reported once, however often it is shown', () async {
       final first = (await show()).cards.first;
       await first.viewed();
       await first.viewed();
-      expect(rig.telegram.viewed, hasLength(1));
+      now = now.add(const Duration(minutes: 4, seconds: 59));
       await (await show()).cards.first.viewed();
+      expect(rig.telegram.viewed, hasLength(1));
+    });
+
+    test('a view is reported again once the channel is asked again', () async {
+      await (await show()).cards.first.viewed();
+      now = now.add(const Duration(minutes: 5));
+      await (await show()).cards.first.viewed();
+      expect(rig.telegram.viewed, hasLength(2));
+    });
+
+    test('two pages open at once report one view', () async {
+      final shown = await Future.wait([show(), show()]);
+      await Future.wait([for (final page in shown) page.cards.first.viewed()]);
+      expect(rig.telegram.viewed, hasLength(1));
+    });
+
+    test('each message has its own view', () async {
+      for (final card in (await show()).cards) {
+        await card.viewed();
+      }
       expect(rig.telegram.viewed, hasLength(2));
     });
 
