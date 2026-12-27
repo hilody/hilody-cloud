@@ -538,4 +538,49 @@ base mixin BotScan on TelegramProvider
     }
     return files;
   }
+
+  /// Reading tags takes the messages below with it, 100 in one request shared
+  /// by every read that waits for one of them.
+  @override
+  Future<TgFile?> readMessage(
+    TelegramConnection held,
+    (TgChatId, int) at,
+    SourcePriority priority,
+    CancelToken cancel,
+  ) async {
+    // Only tags are read at this priority.
+    if (priority != _priority) {
+      return super.readMessage(held, at, priority, cancel);
+    }
+    final (chat, message) = at;
+    var running = held.loading.entries
+        .where(
+          (e) =>
+              e.key.$1 == chat &&
+              message <= e.key.$2 &&
+              message > e.key.$2 - idBatch,
+        )
+        .firstOrNull
+        ?.value;
+    if (running == null) {
+      running = held.loading[at] = () async {
+        try {
+          // Others wait for it too, so no caller can cancel it.
+          final page = await _ask(
+            held,
+            CancelToken(),
+            (c) => c.messagesById(chat, idsBelow(message)),
+          );
+          for (final file in page.files) {
+            if (file.chat == chat) held.files[(chat, file.message)] = file;
+          }
+        } finally {
+          held.loading.remove(at);
+        }
+      }();
+      running.ignore();
+    }
+    await abortable(cancel, running);
+    return held.files[at];
+  }
 }

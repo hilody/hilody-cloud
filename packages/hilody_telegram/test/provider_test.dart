@@ -215,7 +215,11 @@ void main() {
       ([limited(3)], SourcePriority.scan, 3),
       ([limited(6)], SourcePriority.playback, 6),
     ]) {
-      rig.telegram.failures['file'] = failures;
+      // A scan reads a block of messages, playing its one message.
+      rig.telegram.failures[priority == SourcePriority.scan
+              ? 'messagesById'
+              : 'file'] =
+          failures;
       final error = errorOf(await ask(priority: priority));
       expect(error.kind, SourceErrorKind.rateLimited);
       expect(error.retryAfter, Duration(seconds: seconds));
@@ -230,27 +234,35 @@ void main() {
     for (final message in [6, 7]) {
       rig.post(song, message: message);
     }
+    rig.telegram.join(channel, 'Fake channel');
     final playing = Completer<void>();
     final scanning = Completer<void>();
     rig.telegram.holds['file'] = playing.future;
     final play = ask(end: 9);
     await pump();
-    rig.telegram.holds['file'] = scanning.future;
+    rig.telegram.holds['messagesById'] = scanning.future;
     Future<void> scan(int message) =>
         ask(at: 'c7/$message/a.mp3', end: 9, priority: SourcePriority.scan);
     final first = scan(6);
     final second = scan(7);
     await pump();
-    expect(rig.telegram.count('file'), 1, reason: 'a play is waited for');
+    expect(
+      rig.telegram.count('messagesById'),
+      0,
+      reason: 'a play is waited for',
+    );
     rig.telegram.holds.remove('file');
-    rig.telegram.holds['file'] = scanning.future;
     playing.complete();
     await play;
     await pump();
-    expect(rig.telegram.count('file'), 2, reason: 'one scan at a time');
+    expect(rig.telegram.count('messagesById'), 1, reason: 'one scan at a time');
     scanning.complete();
-    await Future.wait([first, second]);
-    expect(rig.telegram.count('file'), 3);
+    var done = false;
+    unawaited(Future.wait([first, second]).then((_) => done = true));
+    while (!done) {
+      await rig.time.pass(const Duration(milliseconds: 500));
+    }
+    expect(rig.telegram.count('messagesById'), 2);
   });
 
   test('a scan cancelled in the queue asks nothing', () async {

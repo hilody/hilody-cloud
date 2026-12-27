@@ -219,6 +219,9 @@ final class TelegramConnection {
   /// The names of the folders asked for on this connection, by folder key.
   final names = <String, String>{};
 
+  /// Reads of a block of messages still running, by chat and highest id.
+  final loading = <(TgChatId, int), Future<void>>{};
+
   int _scanRow = 0;
   Timer? _rest;
 
