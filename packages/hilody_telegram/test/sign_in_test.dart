@@ -91,8 +91,9 @@ void main() {
       final check = rig.source.open(
         CloudOpenRequest(http: rig.http, storedAuth: done.login!.auth),
       );
-      unwrap(await check.connect(cancel: CancelToken()));
+      final result = unwrap(await check.connect(cancel: CancelToken()));
 
+      expect(result.account, '4242');
       expect(telegram.duplicated, isFalse);
     });
   });
@@ -211,6 +212,32 @@ void main() {
       expect(await second, same(await first));
       expect(telegram.count('submitCode'), 1);
     });
+
+    test('another call while one runs is refused, not answered', () async {
+      final held = Completer<void>();
+      telegram.holds['sendCode'] = held.future;
+      final signIn = rig.accounts.signIn();
+      final first = signIn.sendCode(telegram.phone);
+
+      final number = await signIn.sendCode('9996620000');
+      final code = await signIn.submitCode(telegram.code);
+      held.complete();
+
+      expect(failureOf(number).kind, TelegramFailureKind.busy);
+      expect(failureOf(code).kind, TelegramFailureKind.busy);
+      expect(await first, isA<SignInCode>());
+      expect(await signIn.submitCode(telegram.code), isA<SignInDone>());
+    });
+
+    test('a call after done opens nothing', () async {
+      final signIn = await atCode();
+      await signIn.submitCode(telegram.code);
+
+      final step = await signIn.sendCode(telegram.phone);
+
+      expect(failureOf(step).kind, TelegramFailureKind.closed);
+      expect(telegram.clients, hasLength(1));
+    });
   });
 
   group('done', () {
@@ -253,7 +280,7 @@ void main() {
 
       final step = await signIn.submitCode(telegram.code);
 
-      expect(failureOf(step).kind, TelegramFailureKind.timeout);
+      expect(failureOf(step).kind, TelegramFailureKind.notKept);
     });
 
     test('a close that hangs fails after the limit', () async {
@@ -264,7 +291,7 @@ void main() {
 
       await rig.time.pass(ConnectionPool.closeLimit);
 
-      expect(failureOf(await step).kind, TelegramFailureKind.timeout);
+      expect(failureOf(await step).kind, TelegramFailureKind.notKept);
       expect(telegram.count('close'), 1);
     });
 
@@ -337,6 +364,44 @@ void main() {
       await pump();
 
       expect(telegram.count('qr'), 1);
+    });
+
+    test('a number asked for meanwhile does not wait for the scan', () async {
+      final signIn = rig.accounts.signIn();
+      final links = signIn.qr().listen((_) {});
+      await pump();
+
+      final step = await signIn.sendCode(telegram.phone);
+
+      expect(failureOf(step).kind, TelegramFailureKind.busy);
+      await links.cancel();
+    });
+
+    test('nobody listening any more gives the sign-in up', () async {
+      final links = rig.accounts.signIn().qr().listen((_) {});
+      await pump();
+
+      await links.cancel();
+      await pump();
+
+      expect(telegram.count('cancelSignIn'), 1);
+      expect(telegram.clients.single.closed, isTrue);
+    });
+
+    test('a scan nobody hears of is signed out', () async {
+      final links = rig.accounts.signIn().qr().listen((_) {});
+      await pump();
+      final held = Completer<void>();
+      telegram.holds['close'] = held.future;
+      telegram.clients.single.scan();
+      await pump();
+
+      await links.cancel();
+      held.complete();
+      await pump();
+
+      expect(telegram.revoked, {'fake-session-1'});
+      expect(telegram.duplicated, isFalse);
     });
 
     test('cancelled, the links end', () async {
@@ -428,7 +493,7 @@ void main() {
       expect(failureOf(await step).kind, TelegramFailureKind.closed);
       expect(telegram.revoked, {'fake-session-1'});
       expect(telegram.duplicated, isFalse);
-      expect(telegram.count('cancelSignIn'), 0);
+      expect(telegram.afterClose, isEmpty);
       expect(telegram.clients.every((c) => c.closed), isTrue);
     });
   });

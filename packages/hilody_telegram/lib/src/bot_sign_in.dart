@@ -21,7 +21,7 @@ final class TelegramBotSignIn {
         const SignInFailed(TelegramFailure(TelegramFailureKind.badToken)),
       );
     }
-    return _attempt.run((client) => client.signInBot(pasted));
+    return _attempt.run(pasted, (client) => client.signInBot(pasted));
   }
 
   Future<void> cancel() => _attempt.cancel();

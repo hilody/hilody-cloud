@@ -32,6 +32,12 @@ final class FakeTelegram {
   final bots = <String, int>{};
   final expiredTokens = <String>{};
   int _sessions = 0;
+
+  /// Who signed in with each key.
+  final _users = <String, TgUser>{};
+
+  /// Calls that came after the client had closed: there must be none.
+  final afterClose = <String>[];
   int _links = 0;
 
   final _files = <(TgChatId, int), (TgFile, Uint8List)>{};
@@ -90,6 +96,7 @@ final class FakeTelegramClient implements TelegramClient {
   TelegramLogin? openedWith;
 
   Future<void> _call(String method) async {
+    if (closed) _server.afterClose.add(method);
     if (closed || !_opened) throw StateError('$method: not connected');
     _server.calls.add(method);
     final hold = _server.holds[method];
@@ -142,6 +149,7 @@ final class FakeTelegramClient implements TelegramClient {
     _stage = _Stage.done;
     final key = 'fake-session-${++_server._sessions}';
     _use(key);
+    _server._users[key] = user;
     changeLogin({'key': key});
     return SignInDone(user);
   }
@@ -247,7 +255,7 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgUser> me() async {
     await _call('me');
-    return _server.user;
+    return _server._users[_key] ?? _server.user;
   }
 
   @override

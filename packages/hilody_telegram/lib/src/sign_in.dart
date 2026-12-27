@@ -5,9 +5,10 @@ import 'failure_mapping.dart';
 import 'telegram_client.dart';
 
 /// The sign-in of a Telegram account, on a connection of its own. Each call
-/// answers with the step that follows; a call while another one runs joins it,
-/// so a button pressed twice sends once. To change the number, or to go between
-/// QR and number, [cancel] and start a new one.
+/// answers with the step that follows. The same call while it runs joins it, so
+/// a button pressed twice sends once; any other is not sent and fails as `busy`.
+/// To change the number, or to go between QR and number, [cancel] and start a
+/// new one.
 final class TelegramSignIn {
   TelegramSignIn(ConnectionPool pool, {String? account})
     : _attempt = SignInAttempt(pool, account);
@@ -15,21 +16,25 @@ final class TelegramSignIn {
   final SignInAttempt _attempt;
 
   Future<SignInStep> sendCode(String phone) =>
-      _attempt.run((client) => client.sendCode(phone));
+      _attempt.run(('sendCode', phone), (client) => client.sendCode(phone));
 
   Future<SignInStep> resendCode() =>
-      _attempt.run((client) => client.resendCode());
+      _attempt.run('resendCode', (client) => client.resendCode());
 
   Future<SignInStep> submitCode(String code) =>
-      _attempt.run((client) => client.submitCode(code));
+      _attempt.run(('submitCode', code), (client) => client.submitCode(code));
 
-  Future<SignInStep> submitPassword(String password) =>
-      _attempt.run((client) => client.submitPassword(password));
+  Future<SignInStep> submitPassword(String password) => _attempt.run((
+    'submitPassword',
+    password,
+  ), (client) => client.submitPassword(password));
 
   /// A [SignInQr] for each new link; the stream ends with the step after them.
+  /// Once nobody listens the sign-in is given up: a scan would sign in unseen.
   Stream<SignInStep> qr() => _attempt.qr();
 
-  /// Gives the sign-in up: nothing of it stays.
+  /// Gives the sign-in up: nothing of it stays. After [SignInDone] the session
+  /// belongs to the caller and this does nothing.
   Future<void> cancel() => _attempt.cancel();
 }
 
@@ -49,15 +54,34 @@ final class SignInAttempt {
 
   TelegramConnection? _connection;
   Future<SignInStep>? _pending;
+
+  /// What [_pending] was asked, with its argument.
+  Object? _asked;
   Future<void>? _cancelling;
   StreamController<SignInStep>? _qr;
   bool _signedIn = false;
 
   bool get _over => _signedIn || _cancelling != null;
 
+  /// [call] tells the same call from another one.
   Future<SignInStep> run(
+    Object call,
     Future<SignInStep> Function(TelegramClient client) command,
-  ) => _pending ??= _run(command).whenComplete(() => _pending = null);
+  ) {
+    final pending = _pending;
+    if (pending != null) {
+      return _asked == call
+          ? pending
+          : Future.value(
+              const SignInFailed(TelegramFailure(TelegramFailureKind.busy)),
+            );
+    }
+    _asked = call;
+    return _pending = _run(command).whenComplete(() {
+      _pending = null;
+      _asked = null;
+    });
+  }
 
   Future<SignInStep> _run(
     Future<SignInStep> Function(TelegramClient client) command,
@@ -105,13 +129,10 @@ final class SignInAttempt {
         TelegramFailure(TelegramFailureKind.otherAccount),
       );
     }
-    if (!closed) {
-      return const SignInFailed(TelegramFailure(TelegramFailureKind.timeout));
-    }
     // Read after the close: the last change may come during it.
     final login = connection.login;
-    if (login == null) {
-      return const SignInFailed(TelegramFailure(TelegramFailureKind.protocol));
+    if (!closed || login == null) {
+      return const SignInFailed(TelegramFailure(TelegramFailureKind.notKept));
     }
     if (_cancelling != null) {
       final again = _pool.own(login);
@@ -141,8 +162,11 @@ final class SignInAttempt {
     final running = _qr;
     if (running != null) return running.stream;
     final out = _qr = StreamController<SignInStep>.broadcast();
+    out.onCancel = () {
+      if (_qr == out) unawaited(cancel());
+    };
     unawaited(
-      run((client) async {
+      run('qr', (client) async {
         await for (final step in client.qr()) {
           if (step is! SignInQr) return step;
           if (_cancelling == null) out.add(step);

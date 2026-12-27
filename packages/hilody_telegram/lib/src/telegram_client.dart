@@ -113,7 +113,8 @@ final class SignInDone extends SignInStep {
   final TelegramLogin? login;
 }
 
-/// The sign-in stays at the step it was on.
+/// The sign-in stays at the step it was on, except after `noAccount`,
+/// `otherAccount`, `notKept` and `closed`: start a new one.
 final class SignInFailed extends SignInStep {
   const SignInFailed(this.failure);
   final TelegramFailure failure;
@@ -208,6 +209,13 @@ enum TelegramFailureKind {
 
   /// Signed in again as someone else.
   otherAccount,
+
+  /// Signed in, but the session was neither kept nor ended: the user ends it
+  /// under Telegram › Devices.
+  notKept,
+
+  /// Not sent: another call of this sign-in still runs.
+  busy,
 }
 
 /// Carries no text of the server.
