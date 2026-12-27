@@ -178,6 +178,8 @@ pub struct Joined {
     pub channel: Channel,
     pub title: String,
     pub group: bool,
+    pub forum: bool,
+    pub restriction: Option<Vec<tl::enums::RestrictionReason>>,
     /// Names of the admin rights the bot holds.
     pub rights: Vec<&'static str>,
 }
@@ -228,6 +230,8 @@ pub fn accept(chats: Vec<tl::enums::Chat>, id: i64) -> Result<Result<Joined, Ref
                     },
                     title: c.title,
                     group: !c.broadcast,
+                    forum: c.forum,
+                    restriction: c.restriction_reason,
                     rights: rights(c.admin_rights),
                 }));
             }

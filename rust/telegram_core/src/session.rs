@@ -145,6 +145,17 @@ impl TgSession {
         Self::new_as(Kind::Account, env, stored, save)
     }
 
+    /// The kind a stored form was written for.
+    pub fn stored_kind(stored: &[u8]) -> Result<Kind, SessionError> {
+        #[derive(Deserialize)]
+        struct Signed {
+            kind: Kind,
+        }
+        serde_json::from_slice::<Signed>(stored)
+            .map(|signed| signed.kind)
+            .map_err(|_| SessionError::Corrupt)
+    }
+
     pub fn new_as(
         kind: Kind,
         env: Env,
@@ -230,6 +241,21 @@ impl TgSession {
         self.save = Box::new(|_| Ok(()));
     }
 
+    /// Addresses (and keys) of datacenters given from outside, for tests. A key
+    /// already known stays; nothing is saved by this.
+    pub fn preset(&self, dcs: &[DcOption]) -> Result<(), SessionError> {
+        let mut data = self.data()?;
+        for dc in dcs {
+            let mut dc = dc.clone();
+            dc.auth_key = dc
+                .auth_key
+                .or_else(|| data.dcs.get(&dc.id).and_then(|old| old.auth_key));
+            data.dcs.insert(dc.id, dc);
+        }
+        data.saved = data.identity();
+        Ok(())
+    }
+
     pub fn env(&self) -> Env {
         self.env
     }
@@ -246,6 +272,22 @@ impl TgSession {
         self.data.lock().map_err(|_| SessionError::Poisoned)
     }
 
+    fn encode(&self, data: &Data) -> Result<Vec<u8>, SessionError> {
+        let stored = Stored {
+            version: VERSION,
+            env: self.env,
+            kind: self.kind,
+            home_dc: data.home_dc,
+            dcs: data.dcs.values().cloned().collect(),
+        };
+        serde_json::to_vec(&stored).map_err(|_| SessionError::Corrupt)
+    }
+
+    /// The stored form as it is now.
+    pub fn stored(&self) -> Result<Vec<u8>, SessionError> {
+        self.encode(&*self.data()?)
+    }
+
     /// Applies a change and saves while still holding the data, so an older copy
     /// never lands on top of a newer one. A failed save is retried by the next change.
     fn change(&self, apply: impl FnOnce(&mut Data)) -> Result<(), SessionError> {
@@ -255,14 +297,7 @@ impl TgSession {
         if identity == data.saved {
             return Ok(());
         }
-        let stored = Stored {
-            version: VERSION,
-            env: self.env,
-            kind: self.kind,
-            home_dc: data.home_dc,
-            dcs: data.dcs.values().cloned().collect(),
-        };
-        let mut bytes = serde_json::to_vec(&stored).map_err(|_| SessionError::Corrupt)?;
+        let mut bytes = self.encode(&data)?;
         let saved = (self.save)(&bytes);
         bytes.fill(0);
         std::hint::black_box(&bytes);

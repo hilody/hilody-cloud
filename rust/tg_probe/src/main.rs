@@ -892,6 +892,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_limit_is_waited_out_and_a_failure_keeps_the_pages_before_it() {
         let page = |pts, state, deleted| Page {
+            chats: Vec::new(),
             added: Vec::new(),
             edited: Vec::new(),
             deleted,
@@ -928,6 +929,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_two_requests_of_a_link_are_paced() {
         let joined = bot::Joined {
+            forum: false,
+            restriction: None,
             channel: Channel {
                 id: 1,
                 access_hash: 2,

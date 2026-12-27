@@ -154,7 +154,7 @@ pub struct Listing {
 }
 
 /// The chat behind `peer`, if the account is in it and can open it.
-fn place(
+pub(crate) fn place(
     peer: &tl::enums::Peer,
     chats: &[tl::enums::Chat],
     top_message: i32,
@@ -208,18 +208,18 @@ fn place(
     place
 }
 
-struct Page {
-    dialogs: Vec<tl::types::Dialog>,
-    messages: Vec<tl::enums::Message>,
-    chats: Vec<tl::enums::Chat>,
-    users: Vec<tl::enums::User>,
+pub(crate) struct Page {
+    pub(crate) dialogs: Vec<tl::types::Dialog>,
+    pub(crate) messages: Vec<tl::enums::Message>,
+    pub(crate) chats: Vec<tl::enums::Chat>,
+    pub(crate) users: Vec<tl::enums::User>,
     count: i32,
     /// No dialog is left out of this answer.
-    whole: bool,
-    empty: bool,
+    pub(crate) whole: bool,
+    pub(crate) empty: bool,
 }
 
-async fn dialogs<A: Api>(
+pub(crate) async fn dialogs<A: Api>(
     api: &mut Paced<'_, A>,
     request: &f::messages::GetDialogs,
 ) -> Result<Page, TgError> {
@@ -272,7 +272,7 @@ impl Listing {
 }
 
 /// How a dialog is named as the start of the next page.
-fn offset_peer(
+pub(crate) fn offset_peer(
     peer: &tl::enums::Peer,
     chats: &[tl::enums::Chat],
     users: &[tl::enums::User],
@@ -316,7 +316,11 @@ fn offset_peer(
 }
 
 /// The date of message `id` of `peer`, if the page holds it.
-fn date_of(messages: &[tl::enums::Message], peer: &tl::enums::Peer, id: i32) -> Option<i32> {
+pub(crate) fn date_of(
+    messages: &[tl::enums::Message],
+    peer: &tl::enums::Peer,
+    id: i32,
+) -> Option<i32> {
     messages.iter().find_map(|message| match message {
         tl::enums::Message::Message(m) if m.id == id && m.peer_id == *peer => Some(m.date),
         tl::enums::Message::Service(m) if m.id == id && m.peer_id == *peer => Some(m.date),
