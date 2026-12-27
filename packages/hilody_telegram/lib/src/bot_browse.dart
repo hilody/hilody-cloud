@@ -22,9 +22,11 @@ const _sweep = 200;
 /// basic group or a private chat.
 enum TelegramChatType { channel, supergroup, group, private }
 
-/// The chats of one page of an account's list, by folder key: what each is and,
-/// when Telegram forbids it, what it says of it.
+/// The chats of one page of the list of the account [accountUid], by folder
+/// key: what each is and, when Telegram forbids it, what it says of it to that
+/// account.
 typedef TelegramChatsSeen = void Function(
+  String accountUid,
   Map<String, ({TelegramChatType type, String? restriction})> chats,
 );
 

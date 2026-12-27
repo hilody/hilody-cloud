@@ -51,7 +51,8 @@ final class TelegramSource extends TelegramCloudSource {
   /// Told of each page of the chat list as it is read, before the page is
   /// handed out, for Telegram is not asked a second time: the folder key of a
   /// channel does not tell it from a supergroup. Saved Messages is not among
-  /// them. It must be quick and must not throw.
+  /// them. It must be quick and must not throw. Not told of an opening that has
+  /// no account yet, which only checks a sign-in.
   final TelegramChatsSeen? onChats;
 
   /// The clock by which a scan walks a chat again.
@@ -64,8 +65,17 @@ final class TelegramSource extends TelegramCloudSource {
   String get kind => TelegramKind.account;
 
   @override
-  TelegramAccountProvider open(CloudOpenRequest request) =>
-      TelegramAccountProvider(pool, request, savedFolderName, now, onChats);
+  TelegramAccountProvider open(CloudOpenRequest request) {
+    final seen = onChats;
+    final uid = request.accountUid;
+    return TelegramAccountProvider(
+      pool,
+      request,
+      savedFolderName,
+      now,
+      seen == null || uid == null ? null : (chats) => seen(uid, chats),
+    );
+  }
 
   @override
   TelegramAccountBrowse? browse(StorageProvider provider, String accountUid) =>

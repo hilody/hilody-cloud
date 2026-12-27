@@ -29,7 +29,11 @@ final class TelegramAccountProvider extends TelegramProvider
     this._onChats,
   );
 
-  final TelegramChatsSeen? _onChats;
+  /// [TelegramChatsSeen] of the account of this opening.
+  final void Function(
+    Map<String, ({TelegramChatType type, String? restriction})> chats,
+  )?
+  _onChats;
 
   @override
   final DateTime Function() now;

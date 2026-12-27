@@ -124,7 +124,7 @@ void main() {
       rig.telegram.client,
       savedFolderName: () => Rig.savedName,
       schedule: rig.time.schedule,
-      onChats: seen.addAll,
+      onChats: (_, chats) => seen.addAll(chats),
     );
     await provider.close();
     provider = accounts.open(
@@ -146,6 +146,35 @@ void main() {
       });
       unwrap(page);
     });
+  });
+
+  test('the chats are told with the account they were read for', () async {
+    final told = <String>[];
+    final accounts = TelegramSource(
+      rig.telegram.client,
+      savedFolderName: () => Rig.savedName,
+      schedule: rig.time.schedule,
+      onChats: (uid, _) => told.add(uid),
+    );
+    rig.telegram.accountKeys.add('fake-other');
+    for (final (uid, key) in [
+      ('uid', 'fake-account'),
+      ('other', 'fake-other'),
+      (null, 'fake-account'),
+    ]) {
+      final opened = accounts.open(
+        CloudOpenRequest(
+          http: rig.http,
+          accountUid: uid,
+          login: FakeStoredLogin()..value = {'key': key},
+          loginGeneration: 'g1',
+        ),
+      );
+      final browse = accounts.browse(opened, uid ?? '')!;
+      unwrap(await browse.level(null, cancel: cancel));
+      await opened.close();
+    }
+    expect(told, ['uid', 'other']);
   });
 
   test('a chat removed is out of the keyring once saved ends', () async {
