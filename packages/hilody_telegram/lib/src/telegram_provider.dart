@@ -207,8 +207,8 @@ final class TelegramProvider
     required CancelToken cancel,
   }) => _result(() async {
     final file = await _file(locator, SourcePriority.interactive, cancel);
-    return file != null &&
-        !file.restricted &&
+    if (file == null) throw _gone;
+    return !file.restricted &&
         !file.noForwards &&
         !file.ttlPeriod &&
         !file.ttlSeconds;
@@ -217,13 +217,21 @@ final class TelegramProvider
   @override
   Future<Result<void, SourceError>> signOut({required CancelToken cancel}) =>
       _result(() async {
-        final connection = await abortable(cancel, _connection());
-        await connection.call(
-          SourcePriority.interactive,
-          cancel,
-          (client) => client.logOut(),
-        );
-        connection.revoked();
+        TelegramConnection? connection;
+        try {
+          final used = await abortable(cancel, _connection());
+          connection = used;
+          await used.call(
+            SourcePriority.interactive,
+            cancel,
+            (client) => client.logOut(),
+          );
+        } on TelegramFailure catch (failure) {
+          // A session that has already ended is signed out.
+          if (failure.kind != TelegramFailureKind.loginRequired) rethrow;
+        }
+        _pool.forget(_request);
+        connection?.revoked();
       });
 
   @override

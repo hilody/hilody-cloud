@@ -184,12 +184,10 @@ void main() {
   });
 
   test('a failure in the middle of the body is a source error', () async {
-    final held = Completer<void>();
     final response = unwrap(await ask());
     rig.telegram.failures['part'] = [
       const TelegramFailure(TelegramFailureKind.timeout),
     ];
-    held.complete();
     await expectLater(
       response.body.toList(),
       throwsA(
@@ -281,9 +279,13 @@ void main() {
       ..post([1], message: 13, ttlSeconds: true)
       ..post([1], message: 14, restricted: true);
     expect(await mayKeep(5), isTrue);
-    for (final message in [11, 12, 13, 14, 15]) {
+    for (final message in [11, 12, 13, 14]) {
       expect(await mayKeep(message), isFalse, reason: 'message $message');
     }
+    final gone = errorOf(
+      await keeps.mayKeep('c7/15/a.mp3', cancel: CancelToken()),
+    );
+    expect(gone.trackGone, isTrue);
   });
 
   test('the cover is the thumbnail, and there are no lyrics', () async {
@@ -305,6 +307,14 @@ void main() {
     unwrap(await signOut.signOut(cancel: CancelToken()));
     expect(rig.telegram.revoked, {'fake-key'});
     expect(errorOf(await ask()).kind, SourceErrorKind.authFailed);
+  });
+
+  test('signing out of an ended session succeeds', () async {
+    final signOut = provider as SignOutProvider;
+    rig.telegram.failures['logOut'] = [
+      const TelegramFailure(TelegramFailureKind.loginRequired),
+    ];
+    unwrap(await signOut.signOut(cancel: CancelToken()));
   });
 
   test('bytes short of what was asked are a failure', () async {
