@@ -33,6 +33,12 @@ final class AccountState implements KeptState {
   @override
   Map<String, Object?> toJson() => {'me': me, 'chats': chats};
 
+  /// The chats in the Library.
+  Iterable<TgChatId> get library => [
+    for (final folder in chats.keys)
+      if (parseFolderKey(folder) case (final chat, _)?) chat,
+  ];
+
   /// What the client needs to open its channels.
   Map<TgChatId, int> get hashes => {
     for (final MapEntry(key: folder, value: hash) in chats.entries)

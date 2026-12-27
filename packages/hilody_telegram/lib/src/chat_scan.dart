@@ -221,16 +221,14 @@ base mixin AccountScan
     }
   });
 
-  /// Channels and supergroups have a `pts`, asked for all of the Library in one
-  /// request. Other chats are told apart by their newest message and totals.
+  /// Told by its mark, asked for all of the Library in one request. A chat left
+  /// out of it is told by its newest message and totals.
   Future<String> _signal(
     TelegramConnection held,
     TgChatId chat,
     CancelToken cancel,
   ) async {
-    if (chat.kind == TgChatKind.channel && !_asked.contains(chat)) {
-      await _askPts(held, chat, cancel);
-    }
+    if (!_asked.contains(chat)) await _askMarks(held, chat, cancel);
     if (_spoiled[chat] case final failure?) throw failure;
     if (_signals[chat] case final signal?) return signal;
     try {
@@ -253,24 +251,27 @@ base mixin AccountScan
   }
 
   /// A batch one chat spoils is halved until the chat is alone.
-  Future<void> _askPts(
+  Future<void> _askMarks(
     TelegramConnection held,
     TgChatId chat,
     CancelToken cancel,
   ) async {
-    final wanted = [
-      ...{chat, ...held.account.hashes.keys}.difference(_asked),
-    ];
+    final wanted = {
+      chat,
+      ...held.account.library,
+    }.where((c) => !unreadChat(held, c, null)).toSet().difference(_asked);
     final batches = [
       for (var i = 0; i < wanted.length; i += _peers)
-        wanted.sublist(i, min(i + _peers, wanted.length)),
+        wanted.skip(i).take(_peers).toList(),
     ];
     while (batches.isNotEmpty) {
       final batch = batches.removeLast();
       try {
         final found = await ask(held, cancel, (c) => c.marks(batch));
         for (final MapEntry(:key, :value) in found.entries) {
-          _signals[key] = 'p$value';
+          _signals[key] = key.kind == TgChatKind.channel
+              ? 'p$value'
+              : 'm$value';
         }
         _asked.addAll(batch);
       } on TelegramFailure catch (failure) {

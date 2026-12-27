@@ -80,9 +80,15 @@ abstract interface class TelegramClient {
   /// The access hashes kept from an earlier connection.
   void remember(Map<TgChatId, int> hashes);
 
-  /// The `pts` of at most 100 channels and supergroups: one request. A chat
-  /// without a dialog is left out; a fault of one chat fails the whole call.
-  Future<Map<TgChatId, int>> marks(List<TgChatId> channels);
+  /// A number that moves when a chat changes, for at most 100 chats: one
+  /// request (`messages.getPeerDialogs`). Of a channel or supergroup it is the
+  /// `pts`, which posts, edits and removals move. Of Saved Messages or a basic
+  /// group it is the id of the newest message: an older one edited or removed
+  /// does not move it, and is only seen by the walk a chat gets each day. A
+  /// chat without a dialog is left out and then asked by search. A fault of one
+  /// chat fails the whole call; a basic group the account is no longer in is
+  /// such a fault, `notFound`, unless it is left out.
+  Future<Map<TgChatId, int>> marks(List<TgChatId> chats);
 
   /// One `messages.search`, newest first, of the messages older than [before].
   Future<TgFilterPage> files(

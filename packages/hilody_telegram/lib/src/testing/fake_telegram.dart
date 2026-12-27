@@ -204,6 +204,11 @@ final class FakeTelegram {
   bool _holds(TgChatId chat, int message) =>
       _files.containsKey((chat, message)) || _texts.contains((chat, message));
 
+  int _newest(TgChatId chat) => [
+    ..._files.keys,
+    ..._texts,
+  ].where((m) => m.$1 == chat).fold(0, (top, m) => max(top, m.$2));
+
   FakeTelegramClient client() {
     final client = FakeTelegramClient._(this);
     clients.add(client);
@@ -529,20 +534,17 @@ final class FakeTelegramClient implements TelegramClient {
   void remember(Map<TgChatId, int> hashes) => _known.addAll(hashes);
 
   @override
-  Future<Map<TgChatId, int>> marks(List<TgChatId> channels) async {
+  Future<Map<TgChatId, int>> marks(List<TgChatId> chats) async {
     await _asAccount('marks');
-    if (channels.length > 100) throw StateError('marks: too many chats');
-    _server.markBatches.add(channels);
-    for (final chat in channels) {
-      if (chat.kind != TgChatKind.channel) {
-        throw StateError('marks: ${chat.kind} has no pts');
-      }
-      _open(chat);
-    }
+    if (chats.length > 100) throw StateError('marks: too many chats');
+    _server.markBatches.add(chats);
+    chats.forEach(_open);
     return {
-      for (final chat in channels)
+      for (final chat in chats)
         if (!_server.noDialog.contains(chat))
-          chat: _server._log(chat).length + 1,
+          chat: chat.kind == TgChatKind.channel
+              ? _server._log(chat).length + 1
+              : _server._newest(chat),
     };
   }
 
