@@ -1,6 +1,7 @@
 import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'connection_pool.dart';
+import 'sign_in.dart';
 import 'telegram_client.dart';
 import 'telegram_kind.dart';
 import 'telegram_provider.dart';
@@ -11,9 +12,10 @@ abstract base class TelegramCloudSource implements CloudSource {
   TelegramCloudSource(
     TelegramClientFactory clientFactory, {
     TelegramSchedule? schedule,
-  }) : _pool = ConnectionPool(clientFactory, schedule: schedule);
+  }) : pool = ConnectionPool(clientFactory, schedule: schedule);
 
-  final ConnectionPool _pool;
+  /// Shared with the sign-ins, so that a session is never on two connections.
+  final ConnectionPool pool;
 
   @override
   CloudSourceTraits get traits => const CloudSourceTraits(
@@ -36,7 +38,7 @@ abstract base class TelegramCloudSource implements CloudSource {
 
   @override
   StorageProvider open(CloudOpenRequest request) =>
-      TelegramProvider(_pool, request);
+      TelegramProvider(pool, request);
 
   @override
   Object? browse(StorageProvider provider, String accountUid) => null;
@@ -48,4 +50,8 @@ final class TelegramSource extends TelegramCloudSource {
 
   @override
   String get kind => TelegramKind.account;
+
+  /// A new sign-in. [account] is the one being signed in again, if any.
+  TelegramSignIn signIn({String? account}) =>
+      TelegramSignIn(pool, account: account);
 }
