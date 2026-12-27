@@ -11,7 +11,7 @@ use super::types::{
     ChatId, ChatKind, TgAdMedia, TgAdMediaKind, TgFile, TgReportOption, TgReportOutcome,
     TgReportStep, TgSponsored, TgSponsoredPage, TgTextLink,
 };
-use super::{Client, Failure};
+use super::{Client, Failure, FailureKind};
 use crate::chats::{Place, PlaceKind};
 use crate::error::TgError;
 use crate::sponsored::{sponsored, Ad, Media};
@@ -158,16 +158,16 @@ impl Client {
         let mut page = asked.await?;
         // Outside the deadline of the call above: a palette that does not answer
         // costs the colours, never the messages.
-        self.paint(&mut page.ads).await;
+        self.paint(&mut page.ads).await?;
         Ok(page)
     }
 
     /// The accents of the colours that have a number in the palette, which is
     /// asked for once on a connection, whatever the answer.
-    async fn paint(&self, ads: &mut [TgSponsored]) {
+    async fn paint(&self, ads: &mut [TgSponsored]) -> Result<(), Failure> {
         let numbered = |ad: &TgSponsored| ad.color.filter(|color| *color >= FIRST_OF_PALETTE);
         if !ads.iter().any(|ad| numbered(ad).is_some()) {
-            return;
+            return Ok(());
         }
         let asked = self.palette.get_or_init(|| async {
             let request = f::help::GetPeerColors { hash: 0 };
@@ -179,7 +179,7 @@ impl Client {
         });
         let found = tokio::select! {
             biased;
-            () = self.until_closed() => return,
+            () = self.until_closed() => return Err(Failure::of(FailureKind::Closed)),
             found = asked => found,
         };
         for ad in ads {
@@ -188,6 +188,7 @@ impl Client {
                 ad.accent_dark = Some(dark);
             }
         }
+        Ok(())
     }
 
     pub async fn sponsored_viewed(&self, random_id: &[u8]) -> Result<(), Failure> {

@@ -1007,6 +1007,43 @@ async fn a_palette_that_fails_costs_the_colour_and_not_the_message() {
     assert_eq!(server.count(COLORS), 1);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_palette_that_never_answers_costs_the_colour_and_not_the_message() {
+    let server = Server::new();
+    server.on(ADS, sponsored_with(&[numbered(9)]));
+    server.on(COLORS, None);
+    // The palette alone takes as long as the whole call may.
+    let (client, _) = client_within(Vec::new(), Duration::from_secs(4));
+    client
+        .open(Some(&stored(Kind::Account, &server.dcs())))
+        .await
+        .unwrap();
+    let chat = known(&client, 1);
+    // Both wait for the one request.
+    let (one, two) = tokio::join!(accents(&client, chat), accents(&client, chat));
+    assert_eq!(
+        [one, two],
+        [[(Some(9), None, None)], [(Some(9), None, None)]]
+    );
+    let asked = server.count(COLORS);
+    assert_eq!(accents(&client, chat).await, [(Some(9), None, None)]);
+    assert_eq!(server.count(COLORS), asked);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_ends_a_call_that_waits_for_the_palette() {
+    let server = Server::new();
+    server.on(ADS, sponsored_with(&[numbered(9)]));
+    server.on(COLORS, None);
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = known(&client, 1);
+    let waiting = Arc::clone(&client);
+    let call = tokio::spawn(async move { waiting.sponsored(chat).await });
+    until(|| server.count(COLORS) == 1).await;
+    client.close().await;
+    assert_eq!(kind(call.await.unwrap()), Some(FailureKind::Closed));
+}
+
 #[test]
 fn nothing_secret_is_printed() {
     let step = SignInStep::Qr {
