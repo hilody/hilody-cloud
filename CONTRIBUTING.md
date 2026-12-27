@@ -12,7 +12,9 @@ dart pub get
 tool/check
 ```
 
-It runs `dart analyze`, the import and sleep rules and all tests. CI runs the same.
+It runs `dart analyze`, the import and sleep rules and all Dart tests of the
+workspace. CI runs the same, and also checks `hilody_telegram_native` and `rust/`
+with the commands in [README.md](README.md#checks).
 
 - Add tests for new logic (main path and failures).
 - Keep pull requests focused: one change, with its docs.

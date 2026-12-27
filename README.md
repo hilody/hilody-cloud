@@ -57,7 +57,9 @@ A session is the sign-in itself: whoever has it can act as that bot or account.
 ### Running the probe
 
 Linux, Rust 1.89 or newer. You need your own `api_id` and `api_hash` from
-[my.telegram.org](https://my.telegram.org): this repository holds none.
+[my.telegram.org](https://my.telegram.org): this repository holds none. Sign in with
+a spare account, not your own: the probe keeps the session unencrypted, and Telegram
+can restrict an account that signs in from an unofficial client.
 
 ```bash
 mkdir -m 700 -p ~/.config/hilody-telegram
@@ -119,12 +121,15 @@ tool/check tests    # tests only
   cargo test --locked && cargo deny --locked check)
 ```
 
-No test contacts Telegram. A test that has to is marked `#[ignore]`.
+In a debug build, which `cargo test` and CI use, no test contacts Telegram. With
+`cargo test --release` the `tg_probe` test `secrets.rs` pings the real servers. A test that
+has to contact Telegram is marked `#[ignore]`.
 
 A test that really has to sleep says why on that line or the line above:
 `// reuse-ok: test-real-sleep: <reason>`.
 
-On a pull request the label `repeat-tests` runs every test 20 times.
+On a pull request the label `repeat-tests` runs every Dart test of the workspace 20
+times; the Rust and Flutter tests are not repeated.
 
 ## Changing a package
 

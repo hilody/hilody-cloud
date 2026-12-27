@@ -30,7 +30,12 @@ pubspec_overrides.yaml
 # Telegram: secrets, session files and probe output never enter the repository
 *.env
 session*
+!session*/
 !session*.rs
 !session*.dart
+links.txt
+channels.json
+account-chats.json
+owner.json
 out/
 target/
