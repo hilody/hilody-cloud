@@ -2,6 +2,7 @@ import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'connection_pool.dart';
 import 'locator.dart';
+import 'range_reader.dart';
 import 'sponsored_rules.dart';
 import 'telegram_client.dart';
 import 'telegram_provider.dart';
@@ -124,6 +125,35 @@ base mixin AccountSponsored on TelegramProvider {
       return const SponsoredShown();
     }
   }
+
+  /// The bytes of [TgSponsored.photo] or of its media: they are in no message,
+  /// so they have no locator.
+  Future<Result<SourceStreamResponse, SourceError>> openSponsored(
+    TgFile file, {
+    int start = 0,
+    int? endInclusive,
+    required CancelToken cancel,
+  }) => TelegramProvider.result(() async {
+    if (start < 0 ||
+        start >= file.size ||
+        endInclusive != null && endInclusive < start) {
+      throw const SourceError(SourceErrorKind.protocol);
+    }
+    await abortable(cancel, connection());
+    return readRange(
+      file,
+      start: start,
+      end: endInclusive == null || endInclusive >= file.size
+          ? file.size
+          : endInclusive + 1,
+      cancel: cancel,
+      fetch: (offset, limit) => call(
+        SourcePriority.playback,
+        cancel,
+        (c) => c.part(file, offset, limit),
+      ),
+    );
+  });
 
   /// One request for all who ask within [_kept], an empty answer included. A
   /// failed one is not kept.

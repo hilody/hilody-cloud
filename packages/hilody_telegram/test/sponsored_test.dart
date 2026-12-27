@@ -342,6 +342,34 @@ void channels() {
       );
     });
 
+    test('its pictures and videos are read by their handle', () async {
+      const file = TgFile(
+        chat: channel,
+        message: 0,
+        documentId: 5,
+        size: 3,
+        mimeType: 'video/mp4',
+      );
+      rig.telegram.post(file, [1, 2, 3]);
+      Future<List<int>> read([int start = 0, int? end]) async {
+        final opened = unwrap(
+          await provider.openSponsored(
+            file,
+            start: start,
+            endInclusive: end,
+            cancel: cancel,
+          ),
+        );
+        return [for (final bytes in await opened.body.toList()) ...bytes];
+      }
+
+      expect(await read(), [1, 2, 3]);
+      expect(await read(1, 1), [2]);
+      expect(await read(1, 9), [2, 3]);
+      final past = await provider.openSponsored(file, start: 3, cancel: cancel);
+      expect(errorOf(past).kind, SourceErrorKind.protocol);
+    });
+
     test('a complaint goes step by step', () async {
       final ad = await card(post(1));
       rig.telegram.reportSteps.addAll(const [
