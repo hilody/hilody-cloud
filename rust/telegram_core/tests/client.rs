@@ -899,6 +899,7 @@ async fn sponsored_messages_are_read_and_their_three_reports_sent() {
 fn nothing_secret_is_printed() {
     let step = SignInStep::Qr {
         link: "tg://login?token=secret".into(),
+        left: 30,
     };
     assert_eq!(format!("{step:?}"), "SignInStep");
     assert_eq!(
@@ -1052,7 +1053,22 @@ async fn a_qr_sign_in_is_asked_again_after_a_failure() {
     let (client, _) = client_on(server.dcs());
     assert_eq!(kind(client.qr_next().await), Some(FailureKind::Network));
     let step = client.qr_next().await.unwrap();
-    assert!(matches!(step, SignInStep::Qr { link } if link == "tg://login?token=AQID"));
+    // A link past its time is still shown for the shortest wait.
+    assert!(matches!(step, SignInStep::Qr { link, left: 5 } if link == "tg://login?token=AQID"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_qr_link_tells_how_long_it_lives() {
+    let server = Server::new();
+    let token: tl::enums::auth::LoginToken = tl::types::auth::LoginToken {
+        expires: i32::MAX,
+        token: vec![1],
+    }
+    .into();
+    server.on(EXPORT, Some(token.to_bytes()));
+    let (client, _) = client_on(server.dcs());
+    let step = client.qr_next().await.unwrap();
+    assert!(matches!(step, SignInStep::Qr { left: 30, .. }));
 }
 
 /// An answer nobody can read.

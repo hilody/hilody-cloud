@@ -182,8 +182,11 @@ final class SignInPassword extends SignInStep {
 
 /// [link] signs in whoever scans it.
 final class SignInQr extends SignInStep {
-  const SignInQr(this.link);
+  const SignInQr(this.link, {this.left});
   final String link;
+
+  /// How long from now until the next link is asked for, when the client tells.
+  final Duration? left;
 }
 
 final class SignInDone extends SignInStep {

@@ -79,6 +79,8 @@ pub enum SignInStep {
     },
     Qr {
         link: String,
+        /// Seconds until the next link is asked for.
+        left: u32,
     },
     Done {
         user: TgUser,

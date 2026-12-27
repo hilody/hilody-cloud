@@ -420,7 +420,12 @@ final class FakeTelegramClient implements TelegramClient {
 
   void _showLink() {
     if (closed) return;
-    _qr!.add(SignInQr('tg://login?token=fake-${++_server._links}'));
+    _qr!.add(
+      SignInQr(
+        'tg://login?token=fake-${++_server._links}',
+        left: FakeTelegram.qrLife,
+      ),
+    );
     _rotate = _server.schedule(FakeTelegram.qrLife, _showLink);
   }
 

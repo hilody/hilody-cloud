@@ -2161,13 +2161,14 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   SignInStepDto dco_decode_sign_in_step_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return SignInStepDto(
       code: dco_decode_opt_box_autoadd_code_step_dto(arr[0]),
       password: dco_decode_opt_box_autoadd_password_step_dto(arr[1]),
       qrLink: dco_decode_opt_String(arr[2]),
-      done: dco_decode_opt_box_autoadd_user_dto(arr[3]),
+      qrLeft: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      done: dco_decode_opt_box_autoadd_user_dto(arr[4]),
     );
   }
 
@@ -3070,11 +3071,13 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       deserializer,
     );
     var var_qrLink = sse_decode_opt_String(deserializer);
+    var var_qrLeft = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_done = sse_decode_opt_box_autoadd_user_dto(deserializer);
     return SignInStepDto(
       code: var_code,
       password: var_password,
       qrLink: var_qrLink,
+      qrLeft: var_qrLeft,
       done: var_done,
     );
   }
@@ -3963,6 +3966,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     sse_encode_opt_box_autoadd_code_step_dto(self.code, serializer);
     sse_encode_opt_box_autoadd_password_step_dto(self.password, serializer);
     sse_encode_opt_String(self.qrLink, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.qrLeft, serializer);
     sse_encode_opt_box_autoadd_user_dto(self.done, serializer);
   }
 

@@ -262,6 +262,8 @@ pub struct SignInStepDto {
     pub code: Option<CodeStepDto>,
     pub password: Option<PasswordStepDto>,
     pub qr_link: Option<String>,
+    /// With `qr_link`: seconds until the next one.
+    pub qr_left: Option<u32>,
     pub done: Option<UserDto>,
 }
 
@@ -287,7 +289,10 @@ impl From<core::SignInStep> for SignInStepDto {
                 });
             }
             core::SignInStep::Password { hint } => step.password = Some(PasswordStepDto { hint }),
-            core::SignInStep::Qr { link } => step.qr_link = Some(link),
+            core::SignInStep::Qr { link, left } => {
+                step.qr_link = Some(link);
+                step.qr_left = Some(left);
+            }
             core::SignInStep::Done { user } => step.done = Some(user.into()),
         }
         step

@@ -49,7 +49,10 @@ SignInStep stepOf(SignInStepDto dto) => switch (dto) {
     target: code.target,
   ),
   SignInStepDto(:final password?) => SignInPassword(hint: password.hint),
-  SignInStepDto(:final qrLink?) => SignInQr(qrLink),
+  SignInStepDto(:final qrLink?, :final qrLeft) => SignInQr(
+    qrLink,
+    left: qrLeft == null ? null : Duration(seconds: qrLeft),
+  ),
   SignInStepDto(:final done?) => SignInDone(userOf(done)),
   _ => throw const TelegramFailure(TelegramFailureKind.network),
 };

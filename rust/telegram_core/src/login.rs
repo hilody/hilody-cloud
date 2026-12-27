@@ -48,6 +48,20 @@ pub enum CodeKind {
     Unknown,
 }
 
+pub(crate) fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Seconds a link that ends at `expires` is shown before the next is asked for.
+/// Bounded both ways, in case the local clock is off: a fast one must not turn
+/// into a request every second.
+pub(crate) fn qr_life(expires: i32, now: u64) -> u32 {
+    let left = u64::try_from(expires).unwrap_or(0).saturating_sub(now);
+    u32::try_from(left.clamp(5, 30)).unwrap_or(30)
+}
+
 /// What the login waits for.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Step {
@@ -725,17 +739,9 @@ impl Login {
         let Step::Qr { expires, .. } = self.shown() else {
             return Err(LoginError::WrongStep);
         };
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        // Bounded both ways, in case the local clock is off: a fast one must not
-        // turn into a request every second.
-        let left = u64::try_from(expires)
-            .unwrap_or(0)
-            .saturating_sub(now)
-            .clamp(5, 30);
         if !self.retry {
-            let _ = tokio::time::timeout(Duration::from_secs(left), signal.notified()).await;
+            let left = Duration::from_secs(qr_life(expires, unix_now()).into());
+            let _ = tokio::time::timeout(left, signal.notified()).await;
         }
         self.export().await
     }

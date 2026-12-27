@@ -529,16 +529,29 @@ class SignInStepDto {
   final CodeStepDto? code;
   final PasswordStepDto? password;
   final String? qrLink;
+
+  /// With `qr_link`: seconds until the next one.
+  final int? qrLeft;
   final UserDto? done;
 
-  const SignInStepDto({this.code, this.password, this.qrLink, this.done});
+  const SignInStepDto({
+    this.code,
+    this.password,
+    this.qrLink,
+    this.qrLeft,
+    this.done,
+  });
 
   static Future<SignInStepDto> default_() =>
       TelegramRustLib.instance.api.crateApiTypesSignInStepDtoDefault();
 
   @override
   int get hashCode =>
-      code.hashCode ^ password.hashCode ^ qrLink.hashCode ^ done.hashCode;
+      code.hashCode ^
+      password.hashCode ^
+      qrLink.hashCode ^
+      qrLeft.hashCode ^
+      done.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -548,6 +561,7 @@ class SignInStepDto {
           code == other.code &&
           password == other.password &&
           qrLink == other.qrLink &&
+          qrLeft == other.qrLeft &&
           done == other.done;
 }
 

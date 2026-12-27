@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hilody_telegram/hilody_telegram.dart';
@@ -82,6 +83,8 @@ Matcher _fails(TelegramFailureKind kind, [int seconds = 0]) => throwsA(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late FakeBridge bridge;
   late NativeTelegramClient client;
 
@@ -485,6 +488,63 @@ void main() {
 
   group('qr', () {
     SignInStepDto link(String token) => SignInStepDto(qrLink: token);
+
+    test('tells how long a link still lives', () async {
+      bridge.answers[#qrNext] = () =>
+          Future.value(const SignInStepDto(qrLink: 'a', qrLeft: 25));
+
+      final step = await client.qr().first as SignInQr;
+
+      expect(step.left, const Duration(seconds: 25));
+    });
+
+    void app(List<AppLifecycleState> states) {
+      for (final state in states) {
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+          state,
+        );
+      }
+    }
+
+    const away = [AppLifecycleState.inactive, AppLifecycleState.hidden];
+    const back = [AppLifecycleState.inactive, AppLifecycleState.resumed];
+
+    test('asks for no link while the app is out of sight', () async {
+      addTearDown(() => app(back));
+      var asked = 0;
+      // The app goes out of sight while each link is waited for.
+      bridge.answers[#qrNext] = () {
+        if (++asked > 3) {
+          return Future.value(
+            const SignInStepDto(done: UserDto(id: 1, name: 'n')),
+          );
+        }
+        app(away);
+        return Future.value(link('a'));
+      };
+      final links = client.qr().listen(null);
+      await pumpEventQueue();
+      expect(asked, 1);
+
+      app(back);
+      await pumpEventQueue();
+      expect(asked, 2);
+      await links.cancel();
+    });
+
+    test('a sign-in given up out of sight ends the links', () async {
+      addTearDown(() => app(back));
+      bridge.answers[#cancelSignIn] = () => Future.value(false);
+      app(away);
+      var ended = false;
+      client.qr().listen(null, onDone: () => ended = true);
+      await pumpEventQueue();
+      expect(ended, isFalse);
+
+      await client.cancelSignIn();
+      await pumpEventQueue();
+      expect(ended, isTrue);
+    });
 
     test('asks until the step is no link', () async {
       final answers = [

@@ -297,7 +297,10 @@ fn convert_step(step: Step) -> SignInStep {
             }
         }
         Step::Password { hint } => SignInStep::Password { hint },
-        Step::Qr { link, .. } => SignInStep::Qr { link },
+        Step::Qr { link, expires } => SignInStep::Qr {
+            link,
+            left: login::qr_life(expires, login::unix_now()),
+        },
         Step::Done { user, name } => SignInStep::Done {
             user: TgUser {
                 id: user,
