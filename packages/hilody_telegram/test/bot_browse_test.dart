@@ -664,6 +664,31 @@ void main() {
     });
   });
 
+  test('saved ends once the keyring has the list, and says if not', () async {
+    song(5);
+    await add('t.me/c/7/5');
+    final opened = provider as TelegramBotProvider;
+    // No time passes: saved() itself writes.
+    unwrap(await opened.saved(cancel: cancel));
+    expect((rig.login.value!['bot']! as Map)['chats'], {'c7': 5});
+
+    rig.login.broken = true;
+    unwrap(await opened.removeFolder('c7', cancel: cancel));
+    final refused = errorOf(await opened.saved(cancel: cancel));
+    expect(refused.loginStoreUnavailable, isTrue);
+
+    rig.login.broken = false;
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    var done = false;
+    final saving = opened.saved(cancel: cancel).whenComplete(() => done = true);
+    await pump();
+    expect(done, isFalse);
+    hold.complete();
+    unwrap(await saving);
+    expect((rig.login.value!['bot']! as Map)['chats'], <String, int>{});
+  });
+
   test('a removed library folder leaves the list, the owner stays', () async {
     rig.login.value = {
       'key': 'fake-key',

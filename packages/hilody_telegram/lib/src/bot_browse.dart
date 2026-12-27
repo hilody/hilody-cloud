@@ -40,6 +40,16 @@ final class TelegramBotProvider extends TelegramProvider
     held.editBot((bot) => bot.without(key));
   });
 
+  /// Completes once the keyring holds the list of chats as it is now, after
+  /// [removeFolder] or a chat added by [BotLinks]. An error: the keyring did not
+  /// take it and it is only in memory; call again to retry. Not to be awaited
+  /// while the app holds the login of this account, which the write needs.
+  Future<Result<void, SourceError>> saved({required CancelToken cancel}) =>
+      TelegramProvider.result(() async {
+        final held = await abortable(cancel, connection());
+        await abortable(cancel, held.saved());
+      });
+
   @override
   Future<Result<CloudFolderPage, SourceError>> browseFolders(
     String? folderId, {
