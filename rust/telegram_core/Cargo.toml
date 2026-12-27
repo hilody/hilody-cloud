@@ -1,0 +1,25 @@
+[package]
+name = "telegram_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Only the two-factor password arithmetic; the network library carries it anyway.
+grammers-crypto = "=0.12.0"
+grammers-mtproto.workspace = true
+grammers-mtsender.workspace = true
+grammers-session.workspace = true
+grammers-tl-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+# Only for the tests' stand-in server.
+sha2 = "0.11"
+tokio = { workspace = true, features = ["macros", "test-util"] }
+
+[lints]
+workspace = true

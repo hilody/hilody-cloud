@@ -8,6 +8,89 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_source_api` | Contracts of a remote source (browse, scan, sign-in, streams) and the network client they share. |
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
+| `hilody_telegram` | The two Telegram sources. Only their names so far, see [Telegram](#telegram). |
+| `hilody_telegram_native` | Will build the Telegram connection library. Builds nothing yet. |
+
+## Telegram
+
+**Not in the app yet.** Here are the connection library (`rust/telegram_core`), a
+command line program that tries it out (`rust/tg_probe`) and two almost empty Dart
+packages. No released Hilody can sign in to Telegram.
+
+### What the two sources will do
+
+| Source | Signs in with | Plays |
+|---|---|---|
+| Telegram Bot | The token of a bot you create | Audio from channels you add the bot to, and files sent to the bot |
+| Telegram | Your Telegram account | Audio from your channels, groups and Saved Messages |
+
+Telegram has no sign-in that only allows listening to music: **an account sign-in
+opens the whole account**. The bot is the narrower choice.
+
+The app will connect through the Telegram API.
+
+### What the library may call
+
+[`rust/telegram_core/src/methods.rs`](rust/telegram_core/src/methods.rs) lists every
+Telegram method the library may call, one list for a bot and one for an account.
+Any other method is refused before it reaches the network.
+
+- Neither list can send, edit or delete a message, or change account settings.
+  Signing in and out does add and remove a session on the account.
+- The one exception is for Telegram's test servers, whose throwaway accounts may
+  also be registered, confirm a QR code and set a password.
+- Sponsored messages are only fetched today. Showing them will add the three methods
+  that report them as seen, clicked or reported.
+
+### Where the session is kept
+
+A session is the sign-in itself: whoever has it can act as that bot or account.
+
+- `tg_probe` keeps it in `~/.config/hilody-telegram/`, **not encrypted**. It refuses
+  a folder that is not mode 700 or a file that is not 600.
+- The app is planned to keep it in the system keyring, never in its database. That
+  code does not exist yet.
+
+### Running the probe
+
+Linux, Rust 1.89 or newer. You need your own `api_id` and `api_hash` from
+[my.telegram.org](https://my.telegram.org): this repository holds none.
+
+```bash
+mkdir -m 700 -p ~/.config/hilody-telegram
+(umask 077; touch ~/.config/hilody-telegram/dev.env)
+# Put in dev.env: TG_API_ID=…, TG_API_HASH=… and, for a bot, TG_BOT_TOKEN=…
+cargo build --release --manifest-path rust/Cargo.toml -p tg_probe
+tool/tg             # lists the commands
+tool/tg bot-login   # or: tool/tg login
+```
+
+For a bot, `bot-add` reads `~/.config/hilody-telegram/links.txt` (mode 600), one link
+to a channel post per line. `tool/tg logout` ends a bot session,
+`tool/tg logout --as account` an account session. The account commands speak
+Vietnamese.
+
+`rust/frb_probe` and `tool/two_libs` check that a second native library loads next
+to the app's own.
+
+### Upgrading grammers
+
+The library speaks to Telegram through [grammers](https://github.com/Lonami/grammers).
+Its crates are pinned to exact versions, because it can still panic and changes its
+API between minor versions.
+
+1. Raise `grammers-*` together: in `rust/Cargo.toml` and, for `grammers-crypto`, in
+   the `Cargo.toml` of `telegram_core` and `tg_probe`.
+2. `cargo update` in `rust/`, then `cargo test --locked` and `cargo deny check`.
+3. Read the changes for methods that were renamed or replaced, and check that the
+   lists in `methods.rs` still say what they should.
+4. Sign in and play with the probe against the real servers: the tests only talk to
+   a stand-in.
+
+### What reading the code cannot prove
+
+This code shows what the library does when built from it. It does not prove that an
+installed app was built from exactly this code.
 
 ## Rules of a source package
 
@@ -19,14 +102,21 @@ The app takes these packages from this repository and pins one commit.
 
 ## Checks
 
-Dart 3.13.3 and bash 4 or newer; no Flutter needed.
+Dart 3.13.3 and bash 4 or newer; no Flutter needed, except for
+`hilody_telegram_native`, which is outside the workspace and has its own lock.
 
 ```bash
 dart pub get
 tool/check          # analyze, import and sleep rules, all tests
 tool/check static   # without the tests
 tool/check tests    # tests only
+
+(cd packages/hilody_telegram_native && flutter pub get && flutter analyze && flutter test)
+(cd rust && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings &&
+  cargo test --locked && cargo deny --locked check)
 ```
+
+No test contacts Telegram. A test that has to is marked `#[ignore]`.
 
 A test that really has to sleep says why on that line or the line above:
 `// reuse-ok: test-real-sleep: <reason>`.

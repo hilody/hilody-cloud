@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = ["frb_probe", "telegram_core", "tg_probe"]
+
+[workspace.package]
+version = "0.1.0"
+# Edition 2021: flutter_rust_bridge 2.13 generates code edition 2024 rejects.
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[workspace.dependencies]
+# Must equal the codegen version and the app's pin.
+flutter_rust_bridge = "=2.13.0"
+# Pinned exactly: the library still panics in places and changes API between minors.
+grammers-mtproto = "=0.12.0"
+grammers-mtsender = "=0.12.0"
+# No default features: `sqlite-storage` pulls a C database we do not use.
+grammers-session = { version = "=0.12.0", default-features = false, features = ["serde"] }
+grammers-tl-types = "=0.12.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "net", "time", "sync"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
+# A panic inside the network library must only break its connection.
+panic = "unwind"

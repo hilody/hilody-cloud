@@ -1,0 +1,4 @@
+# Bindings of rust/frb_probe. Run `flutter_rust_bridge_codegen generate` here.
+rust_input: crate::api
+rust_root: ../../rust/frb_probe
+dart_output: lib/probe

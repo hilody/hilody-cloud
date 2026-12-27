@@ -13,7 +13,8 @@ fi
 static_checks() {
   local p rc failed=0
   # Also refuses an import that the package's own pubspec.yaml does not declare.
-  dart analyze --fatal-infos
+  # The packages only: tool/two_libs and a Flutter package have their own pubspec.
+  dart analyze --fatal-infos "${packages[@]/#/packages/}"
   for p in "${packages[@]}"; do
     rc=0
     git grep -nP "^(import|export) ['\"](dart:ui|package:(?!$p/|hilody_source_api/)(hilody|flutter))" -- "packages/$p/lib" || rc=$?
