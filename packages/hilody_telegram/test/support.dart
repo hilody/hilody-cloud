@@ -96,8 +96,14 @@ class FakeStoredLogin implements StoredLogin {
 /// A source over a fake Telegram, with its own time.
 class Rig {
   Rig() {
-    source = TelegramBotSource(telegram.client, schedule: time.schedule);
+    source = TelegramBotSource(
+      telegram.client,
+      ownerFolderName: () => ownerName,
+      schedule: time.schedule,
+    );
   }
+
+  static const ownerName = 'Sent to the fake bot';
 
   final time = ManualTime();
   late final telegram = FakeTelegram(schedule: time.schedule);

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../connection_pool.dart';
+import '../post_link.dart';
 import '../telegram_client.dart';
 
 /// Telegram in memory, as strict as the real one about what the sources do.
@@ -60,14 +61,68 @@ final class FakeTelegram {
   Uint8List? cover;
   bool duplicated = false;
 
+  // What a bot sees.
+  String botUsername = 'fake_bot';
+
+  /// Channels and groups the bot belongs to.
+  final chats = <TgChatId, TgChat>{};
+
+  /// The chat of each username; one not in [chats] is refused as not a member.
+  final usernames = <String, TgChatId>{};
+
+  /// Usernames and ids that name a basic group or a person.
+  final basicGroups = <String>{};
+  final persons = <String>{};
+  final topics = <(TgChatId, int), String>{};
+
+  /// Messages without a document, a `/start` among them.
+  final _texts = <(TgChatId, int)>{};
+
+  /// The change log of each channel, oldest first: the message of each entry.
+  final _log = <TgChatId, List<int>>{};
+
+  /// A chat whose log no longer reaches back.
+  final logTooLong = <TgChatId>{};
+  static const logPage = 100;
+
+  /// Asks by id the bot may make before it is told to wait.
+  int idAsks = 10;
+  int idWait = 8;
+  final asked = <List<int>>[];
+
+  /// `/start` messages: the sender, its id, the text.
+  final starts = <({int user, int message, String text})>[];
+
+  void join(TgChatId chat, String title, {bool forum = false}) =>
+      chats[chat] = TgChat(id: chat, title: title, forum: forum);
+
+  /// A message with no document.
+  void say(TgChatId chat, int message) {
+    _texts.add((chat, message));
+    (_log[chat] ??= []).add(message);
+  }
+
+  /// [user] sends [text] to the bot; answers the id of the message. Ids of
+  /// private chats are one row for all of them.
+  int start(int user, String text, int message) {
+    starts.add((user: user, message: message, text: text));
+    say((kind: TgChatKind.user, id: user), message);
+    return message;
+  }
+
+  bool _holds(TgChatId chat, int message) =>
+      _files.containsKey((chat, message)) || _texts.contains((chat, message));
+
   FakeTelegramClient client() {
     final client = FakeTelegramClient._(this);
     clients.add(client);
     return client;
   }
 
-  void post(TgFile file, List<int> bytes) =>
-      _files[(file.chat, file.message)] = (file, Uint8List.fromList(bytes));
+  void post(TgFile file, List<int> bytes) {
+    _files[(file.chat, file.message)] = (file, Uint8List.fromList(bytes));
+    (_log[file.chat] ??= []).add(file.message);
+  }
 
   void delete(TgChatId chat, int message) => _files.remove((chat, message));
 
@@ -168,7 +223,9 @@ final class FakeTelegramClient implements TelegramClient {
     }
     final id = _server.bots[token];
     if (id == null) throw const TelegramFailure(TelegramFailureKind.badToken);
-    return _done(TgUser(id: id, name: 'Fake bot'));
+    return _done(
+      TgUser(id: id, name: 'Fake bot', username: _server.botUsername),
+    );
   }
 
   @override
@@ -255,7 +312,12 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgUser> me() async {
     await _call('me');
-    return _server._users[_key] ?? _server.user;
+    return _server._users[_key] ??
+        TgUser(
+          id: _server.user.id,
+          name: _server.user.name,
+          username: _server.botUsername,
+        );
   }
 
   @override
@@ -269,19 +331,141 @@ final class FakeTelegramClient implements TelegramClient {
   Future<TgFile?> file(TgChatId chat, int message) async {
     await _call('file');
     final f = _server._files[(chat, message)]?.$1;
-    if (f == null) return null;
-    // A new object each time: a new file reference.
-    return TgFile(
-      chat: f.chat,
-      message: f.message,
-      documentId: f.documentId,
-      size: f.size,
-      mimeType: f.mimeType,
-      restricted: f.restricted,
-      noForwards: f.noForwards,
-      ttlPeriod: f.ttlPeriod,
-      ttlSeconds: f.ttlSeconds,
+    return f == null ? null : _copy(f);
+  }
+
+  /// A new object each time: a new file reference.
+  static TgFile _copy(TgFile f) => TgFile(
+    chat: f.chat,
+    message: f.message,
+    documentId: f.documentId,
+    size: f.size,
+    mimeType: f.mimeType,
+    restricted: f.restricted,
+    noForwards: f.noForwards,
+    ttlPeriod: f.ttlPeriod,
+    ttlSeconds: f.ttlSeconds,
+    name: f.name,
+    title: f.title,
+    performer: f.performer,
+    music: f.music,
+    voice: f.voice,
+    topic: f.topic,
+  );
+
+  /// A bot call on a session that signed in as an account fails, as the other
+  /// way round does at a sign-in.
+  Future<void> _asBot(String method) async {
+    await _call(method);
+    if (_server._users[_key] case final user? when user.username == null) {
+      throw StateError('$method: not a bot');
+    }
+  }
+
+  @override
+  Future<TgChat> chatOf(TgPostLink link) async {
+    await _asBot('chatOf');
+    const no = TelegramFailure(TelegramFailureKind.notMember);
+    final name = link.username;
+    if (_server.basicGroups.contains(name)) {
+      throw const TelegramFailure(TelegramFailureKind.basicGroup);
+    }
+    if (_server.persons.contains(name)) {
+      throw const TelegramFailure(TelegramFailureKind.notAChannel);
+    }
+    final id = name == null
+        ? (kind: TgChatKind.channel, id: link.channel!)
+        : _server.usernames[name];
+    if (id == null) {
+      throw const TelegramFailure(TelegramFailureKind.notFound);
+    }
+    return _server.chats[id] ?? (throw no);
+  }
+
+  @override
+  Future<List<TgChat>> channels(List<TgChatId> chats) async {
+    await _asBot('channels');
+    return [for (final id in chats) ?_server.chats[id]];
+  }
+
+  @override
+  Future<TgIdPage> messagesById(TgChatId chat, List<int> ids) async {
+    await _asBot('messagesById');
+    if (chat.kind != TgChatKind.user && !_server.chats.containsKey(chat)) {
+      throw const TelegramFailure(TelegramFailureKind.notFound);
+    }
+    if (ids.length > 100) throw StateError('messagesById: too many ids');
+    if (_server.idAsks == 0) {
+      throw TelegramFailure(
+        TelegramFailureKind.rateLimited,
+        seconds: _server.idWait,
+      );
+    }
+    _server.idAsks--;
+    _server.asked.add(ids);
+    final files = <TgFile>[];
+    var top = 0;
+    for (final id in ids) {
+      final file = _server._files[(chat, id)]?.$1;
+      if (file != null) files.add(_copy(file));
+      // Private chats share one row of ids.
+      final held = chat.kind == TgChatKind.user
+          ? _server._texts.any(
+                  (m) => m.$1.kind == TgChatKind.user && m.$2 == id,
+                ) ||
+                _server._files.keys.any(
+                  (m) => m.$1.kind == TgChatKind.user && m.$2 == id,
+                )
+          : _server._holds(chat, id);
+      if (held && id > top) top = id;
+    }
+    return TgIdPage(files: files, answered: ids.length, top: top);
+  }
+
+  /// The box of the private chats: one step per `/start`.
+  @override
+  Future<TgMark> mark() async {
+    await _asBot('mark');
+    return TgMark(_server.starts.length);
+  }
+
+  @override
+  Future<TgChanges> changes(TgChatId chat, TgMark since) async {
+    await _asBot('changes');
+    final log = _server._log[chat] ?? const <int>[];
+    if (_server.logTooLong.contains(chat)) {
+      return TgChanges(next: TgMark(log.length), tooLong: true);
+    }
+    final from = since.pts - 1;
+    final to = min(from + FakeTelegram.logPage, log.length);
+    return TgChanges(
+      files: [
+        for (final id in log.sublist(from, to))
+          if (_server._files[(chat, id)] case final file?) _copy(file.$1),
+      ],
+      next: TgMark(to + 1),
+      done: to == log.length,
     );
+  }
+
+  @override
+  Future<TgOwner?> startedBy(String code, TgMark since) async {
+    await _asBot('startedBy');
+    for (final start in _server.starts.skip(since.pts)) {
+      if (start.text == '/start $code') {
+        return TgOwner(id: start.user, message: start.message);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics) async {
+    await _asBot('topicTitles');
+    if (!(_server.chats[chat]?.forum ?? false)) {
+      throw const TelegramFailure(TelegramFailureKind.protocol);
+    }
+    return {for (final topic in topics) topic: ?_server.topics[(chat, topic)]};
   }
 
   @override
