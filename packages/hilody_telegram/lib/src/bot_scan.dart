@@ -393,7 +393,14 @@ base mixin BotScan on TelegramProvider
 
     // The folders whose walk ended in this run, well or not.
     final walked = <_Folder>[];
-    for (final group in [if (!limited) ...walks.values]) {
+    bool byIds(List<_Folder> group) => group.first.node.sweep;
+    // Those by ids last: one may take many passes, and a limit ends this one.
+    for (final group in [
+      if (!limited) ...[
+        ...walks.values.where((group) => !byIds(group)),
+        ...walks.values.where(byIds),
+      ],
+    ]) {
       final chat = group.first.chat;
       try {
         // Not `yield*`: its errors would pass this `catch` by.
