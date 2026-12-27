@@ -352,7 +352,6 @@ final class TelegramConnection {
   /// The session has ended at the server.
   void revoked() {
     _signedOut = true;
-    _pool._logins.remove(_key);
     _fail(const TelegramFailure(TelegramFailureKind.loginRequired));
   }
 }

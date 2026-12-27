@@ -230,8 +230,8 @@ final class TelegramProvider
           // A session that has already ended is signed out.
           if (failure.kind != TelegramFailureKind.loginRequired) rethrow;
         }
-        _pool.forget(_request);
         connection?.revoked();
+        _pool.forget(_request);
       });
 
   @override

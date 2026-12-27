@@ -315,6 +315,12 @@ void main() {
       const TelegramFailure(TelegramFailureKind.loginRequired),
     ];
     unwrap(await signOut.signOut(cancel: CancelToken()));
+    // Already ended when the connection opens.
+    rig.telegram.failures['open'] = [
+      const TelegramFailure(TelegramFailureKind.loginRequired),
+    ];
+    final other = rig.open(generation: 'g2') as SignOutProvider;
+    unwrap(await other.signOut(cancel: CancelToken()));
   });
 
   test('bytes short of what was asked are a failure', () async {
