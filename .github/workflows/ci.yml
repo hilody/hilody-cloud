@@ -103,6 +103,119 @@ jobs:
       - name: Tests
         run: flutter test
 
+      # The generated code is committed: it must be what the codegen makes.
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.99.1
+          components: rustfmt
+
+      # The versions of hilody/hilody's dev shell.
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: flutter_rust_bridge_codegen@2.13.0,cargo-expand@1.0.126
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+
+      - name: Bindings are up to date
+        run: |
+          flutter_rust_bridge_codegen generate
+          changes=$(git status --porcelain -- "$GITHUB_WORKSPACE")
+          if [ -n "$changes" ]; then
+            git diff -- "$GITHUB_WORKSPACE"
+            echo "::error::regenerate the bindings and commit them: $changes"
+            exit 1
+          fi
+
+  # The smallest app that takes the package loads the real library.
+  native-linux:
+    name: Native library on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.4
+          channel: stable
+          cache: true
+
+      - name: Install the packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev xvfb xauth libgl1-mesa-dri
+
+      - &rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.99.1
+          targets: aarch64-linux-android, armv7-linux-androideabi
+
+      # Cargokit always runs `rustup run stable`, and the image's stable is another version.
+      - &pin-stable
+        name: Make the stable toolchain the pinned one
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          toolchains=$(rustup show home)/toolchains
+          rustup toolchain uninstall stable
+          ln -s "$toolchains/1.99.1-$host" "$toolchains/stable-$host"
+          [[ "$(rustup run stable rustc --version)" == 'rustc 1.99.1 '* ]]
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> ../check_app/build/linux/x64/release/plugins/hilody_telegram_native/cargokit_build
+          cache-bin: false
+
+      - name: Load the library and call it
+        run: packages/hilody_telegram_native/tool/check_app.sh linux check_app
+
+  native-android:
+    name: Native library on Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.4
+          channel: stable
+          cache: true
+
+      # Java 17 is the image's, the NDK is the one `flutter.ndkVersion` resolves to.
+      - name: Set up Java and the NDK
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          version=$(grep -oP 'val ndkVersion: String = "\K[^"]+' \
+            "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt")
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" > /dev/null
+          test -f "$ANDROID_HOME/ndk/$version/source.properties"
+
+      - *rust
+
+      - *pin-stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> ../check_app/build/hilody_telegram_native/build
+          cache-bin: false
+
+      # Downloads only, no outputs.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+          key: gradle-3.47.4-${{ hashFiles('packages/hilody_telegram_native/android/*.gradle') }}
+
+      - name: Check the library of each ABI
+        run: packages/hilody_telegram_native/tool/check_app.sh android check_app
+
   # The one check to make required. `if: always()` and not `!cancelled()` on purpose:
   # a skipped or cancelled job counts as passing for a required status check, so with
   # always() a cancelled or skipped upstream job turns Gate red instead of silently green.
@@ -111,7 +224,7 @@ jobs:
   # real result. Do not "fix" this with `!cancelled()`.
   gate:
     name: Gate
-    needs: [check, rust, native]
+    needs: [check, rust, native, native-linux, native-android]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
