@@ -48,6 +48,10 @@ fn table() -> Vec<(&'static str, u32, bool, bool)> {
         f::messages::GetPeerDialogs,
         f::messages::Search,
         f::messages::GetSponsoredMessages,
+        f::messages::GetHistory,
+        f::messages::ViewSponsoredMessage,
+        f::messages::ClickSponsoredMessage,
+        f::messages::ReportSponsoredMessage,
     ];
     let both = both.map(|(name, id)| (name, id, true, true));
     let bot = bot.map(|(name, id)| (name, id, true, false));
@@ -110,12 +114,12 @@ fn account_writes_are_for_the_test_servers_only() {
 }
 
 #[test]
-fn sending_and_reporting_views_are_refused_everywhere() {
+fn sending_and_changing_the_account_are_refused_everywhere() {
     for env in ENVS {
         for kind in [Kind::Bot, Kind::Account] {
             for (name, id) in ids![
                 f::messages::SendMessage,
-                f::messages::ViewSponsoredMessage,
+                f::messages::ReadHistory,
                 f::messages::DeleteMessages,
                 f::account::DeleteAccount,
             ] {
@@ -141,6 +145,9 @@ fn signing_in_and_out_is_never_resent() {
         f::auth::AcceptLoginToken,
         f::auth::LogOut,
         f::account::UpdatePasswordSettings,
+        f::messages::ViewSponsoredMessage,
+        f::messages::ClickSponsoredMessage,
+        f::messages::ReportSponsoredMessage,
     ] {
         assert!(!may_resend(id), "{name}");
     }

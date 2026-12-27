@@ -48,6 +48,13 @@ const ACCOUNT: &[u32] = &[
     f::messages::GetMessages::CONSTRUCTOR_ID,
     f::channels::GetMessages::CONSTRUCTOR_ID,
     f::messages::GetSponsoredMessages::CONSTRUCTOR_ID,
+    // The 100 messages of one chat up to an id: a search needs a filter or a query.
+    f::messages::GetHistory::CONSTRUCTOR_ID,
+    // The only writes: what Telegram's terms ask of an app that shows sponsored
+    // messages.
+    f::messages::ViewSponsoredMessage::CONSTRUCTOR_ID,
+    f::messages::ClickSponsoredMessage::CONSTRUCTOR_ID,
+    f::messages::ReportSponsoredMessage::CONSTRUCTOR_ID,
     f::upload::GetFile::CONSTRUCTOR_ID,
 ];
 
@@ -80,6 +87,10 @@ const ONCE: &[u32] = &[
     f::auth::LogOut::CONSTRUCTOR_ID,
     f::auth::AcceptLoginToken::CONSTRUCTOR_ID,
     f::account::UpdatePasswordSettings::CONSTRUCTOR_ID,
+    // A report that arrived twice would count twice.
+    f::messages::ViewSponsoredMessage::CONSTRUCTOR_ID,
+    f::messages::ClickSponsoredMessage::CONSTRUCTOR_ID,
+    f::messages::ReportSponsoredMessage::CONSTRUCTOR_ID,
 ];
 
 pub fn may_resend(constructor: u32) -> bool {

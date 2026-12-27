@@ -40,11 +40,11 @@ Any other method is refused before it reaches the network.
 
 - Neither list can send, edit or delete a message, or change account settings.
   Signing in and out does add and remove a session on the account.
-- The one exception is for Telegram's test servers, whose throwaway accounts may
+- One exception is for Telegram's test servers, whose throwaway accounts may
   also be registered, confirm a QR code and set a password.
-- The library only fetches sponsored messages today. Showing them will add the three
-  methods that report them as seen, clicked or reported; the Dart side already calls
-  them through `TelegramClient`.
+- The other exception is sponsored messages, which only an account gets. Telegram's
+  terms ask an app that shows them to report them as seen, clicked or reported:
+  the account's list holds those three methods, and each is sent once.
 
 ### Where the session is kept
 
