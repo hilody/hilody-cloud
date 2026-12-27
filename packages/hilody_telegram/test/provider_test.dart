@@ -215,7 +215,11 @@ void main() {
       ([limited(3)], SourcePriority.scan, 3),
       ([limited(6)], SourcePriority.playback, 6),
     ]) {
-      rig.telegram.failures['file'] = failures;
+      // A scan reads a block of messages, playing its one message.
+      rig.telegram.failures[priority == SourcePriority.scan
+              ? 'messagesById'
+              : 'file'] =
+          failures;
       final error = errorOf(await ask(priority: priority));
       expect(error.kind, SourceErrorKind.rateLimited);
       expect(error.retryAfter, Duration(seconds: seconds));
@@ -227,30 +231,39 @@ void main() {
   });
 
   test('playback goes ahead of a scan, and scans go one by one', () async {
-    for (final message in [6, 7]) {
+    // In two blocks, so that the scans ask twice.
+    for (final message in [6, 107]) {
       rig.post(song, message: message);
     }
+    rig.telegram.join(channel, 'Fake channel');
     final playing = Completer<void>();
     final scanning = Completer<void>();
     rig.telegram.holds['file'] = playing.future;
     final play = ask(end: 9);
     await pump();
-    rig.telegram.holds['file'] = scanning.future;
+    rig.telegram.holds['messagesById'] = scanning.future;
     Future<void> scan(int message) =>
         ask(at: 'c7/$message/a.mp3', end: 9, priority: SourcePriority.scan);
     final first = scan(6);
-    final second = scan(7);
+    final second = scan(107);
     await pump();
-    expect(rig.telegram.count('file'), 1, reason: 'a play is waited for');
+    expect(
+      rig.telegram.count('messagesById'),
+      0,
+      reason: 'a play is waited for',
+    );
     rig.telegram.holds.remove('file');
-    rig.telegram.holds['file'] = scanning.future;
     playing.complete();
     await play;
     await pump();
-    expect(rig.telegram.count('file'), 2, reason: 'one scan at a time');
+    expect(rig.telegram.count('messagesById'), 1, reason: 'one scan at a time');
     scanning.complete();
-    await Future.wait([first, second]);
-    expect(rig.telegram.count('file'), 3);
+    var done = false;
+    unawaited(Future.wait([first, second]).then((_) => done = true));
+    while (!done) {
+      await rig.time.pass(const Duration(milliseconds: 500));
+    }
+    expect(rig.telegram.count('messagesById'), 2);
   });
 
   test('a scan cancelled in the queue asks nothing', () async {
@@ -362,7 +375,7 @@ void main() {
     }
   });
 
-  test('the two sources differ by their kind only', () {
+  test('the two sources differ by their kind and what they scan', () {
     final account = TelegramSource(rig.telegram.client);
     expect(rig.source.kind, 'telegram_bot');
     expect(account.kind, 'telegram');
@@ -370,7 +383,10 @@ void main() {
       expect(unwrap2(source.normalizeRoot('anything')), '');
       expect(source.sameServer('a', 'b'), isTrue);
       expect(source.traits.loginInKeyring, isTrue);
-      expect(source.traits.scansIntoLibrary, isFalse);
+      // Only a bot is scanned so far, and the two go together.
+      final scans = source.kind == 'telegram_bot';
+      expect(source.traits.scansIntoLibrary, scans);
+      expect(source.traits.songsDirectlyInFolder, scans);
     }
   });
 

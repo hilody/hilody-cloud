@@ -1,6 +1,7 @@
 import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'bot_read.dart';
+import 'bot_scan.dart';
 import 'connection_pool.dart';
 import 'file_name.dart';
 import 'locator.dart';
@@ -17,20 +18,24 @@ const _maxAsks = 5;
 const _sweep = 200;
 
 /// The opening of a bot account.
-final class TelegramBotProvider extends TelegramProvider {
-  TelegramBotProvider(super.pool, super.request, this._ownerName);
+final class TelegramBotProvider extends TelegramProvider with BotScan {
+  TelegramBotProvider(super.pool, super.request, this._ownerName, this.now);
+
+  @override
+  final DateTime Function() now;
 
   /// The name of the folder of the songs sent to the bot, in the app's words.
   final String Function() _ownerName;
 
-  /// The list becomes the library folders [keys]: what a scan calls, as a new
-  /// sign-in starts with an empty list and a removed folder leaves it here.
-  Future<Result<void, SourceError>> resetFolders(
-    Iterable<String> keys, {
+  /// Takes [key] off the list: what the app calls when the user removes its
+  /// library folder. A scan only adds to the list, as it cannot tell whether it
+  /// was given every folder.
+  Future<Result<void, SourceError>> removeFolder(
+    String key, {
     required CancelToken cancel,
   }) => TelegramProvider.result(() async {
     final held = await abortable(cancel, connection());
-    held.editBot((bot) => bot.fromFolders(keys));
+    held.editBot((bot) => bot.without(key));
   });
 
   @override
@@ -183,6 +188,8 @@ final class TelegramBotBrowse implements FolderCloudBrowse {
             accountUid: _accountUid,
             locator: locator,
             relPath: '',
+            // As a scan has it, so that the two name one song.
+            revision: encodeRemoteRevision(remoteEntry(file, locator)),
             sizeBytes: file.size,
             sidecarsListed: true,
           ),

@@ -45,25 +45,19 @@ final class BotState {
     return next.withChat(next.ownerFolder!, top);
   }
 
-  /// The list as the library folders [keys] have it: keys of another shape are
-  /// left out, and a known message id stays. The owner's chat stays listed even
-  /// without a folder of its own. A private chat among them is the owner only
-  /// when none is known: it may be the folder of an earlier one.
-  BotState fromFolders(Iterable<String> keys) {
-    var next = owner == null
-        ? const BotState()
-        : const BotState().withOwner(owner!, chats[ownerFolder] ?? 0);
-    for (final key in keys) {
-      final parsed = parseFolderKey(key);
-      if (parsed == null) continue;
-      final (chat, _) = parsed;
-      final top = chats[key] ?? 0;
-      if (chat.kind != TgChatKind.user) {
-        next = next.withChat(key, top);
-      } else if (owner == null) {
-        next = next.withOwner(chat.id, top);
-      }
-    }
-    return next;
+  /// With the library folder [key], which a new sign-in does not list yet. The
+  /// private chat of another person, or of nobody known as the owner, and a key
+  /// of another shape are left out.
+  BotState withFolder(String key) {
+    final parsed = parseFolderKey(key);
+    if (parsed == null || chats.containsKey(key)) return this;
+    final (chat, _) = parsed;
+    if (chat.kind != TgChatKind.user) return withChat(key, 0);
+    return owner == chat.id ? withOwner(chat.id, 0) : this;
   }
+
+  /// Without [key]. The owner's chat stays, with or without a folder of its own.
+  BotState without(String key) => key == ownerFolder || !chats.containsKey(key)
+      ? this
+      : BotState(owner: owner, chats: {...chats}..remove(key));
 }

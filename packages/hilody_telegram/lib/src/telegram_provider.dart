@@ -68,14 +68,20 @@ base class TelegramProvider
       final known = held.files[at];
       if (known != null) return known;
     }
-    final file = await held.call(
-      priority,
-      cancel,
-      (client) => client.file(at.$1, at.$2),
-    );
+    final file = again
+        ? await held.call(priority, cancel, (c) => c.file(at.$1, at.$2))
+        : await readMessage(held, at, priority, cancel);
     file == null ? held.files.remove(at) : held.files[at] = file;
     return file;
   }
+
+  /// A message not in memory yet.
+  Future<TgFile?> readMessage(
+    TelegramConnection held,
+    (TgChatId, int) at,
+    SourcePriority priority,
+    CancelToken cancel,
+  ) => held.call(priority, cancel, (c) => c.file(at.$1, at.$2));
 
   /// [_file] for reading: throws when it is gone or must not be shown.
   Future<TgFile> _readable(

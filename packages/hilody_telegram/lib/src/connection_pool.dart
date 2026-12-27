@@ -71,6 +71,12 @@ final class ConnectionPool {
   static const saveDelay = Duration(seconds: 1);
   static const closeLimit = Duration(seconds: 15);
 
+  /// Between two listing requests of a scan, twice that after [scanBurst] in a row; a
+  /// row ends once no scan asked for [scanRest].
+  static const scanGap = Duration(milliseconds: 500);
+  static const scanBurst = 30;
+  static const scanRest = Duration(minutes: 1);
+
   final TelegramClientFactory _factory;
   final TelegramSchedule _schedule;
 
@@ -212,6 +218,12 @@ final class TelegramConnection {
 
   /// The names of the folders asked for on this connection, by folder key.
   final names = <String, String>{};
+
+  /// Reads of a block of messages still running, by chat and highest id.
+  final loading = <(TgChatId, int), Future<void>>{};
+
+  int _scanRow = 0;
+  Timer? _rest;
 
   int _users = 0;
 
@@ -369,6 +381,7 @@ final class TelegramConnection {
       // What still waits for its turn must not reach the client.
       _dead ??= const TelegramFailure(TelegramFailureKind.closed);
       _idle?.cancel();
+      _rest?.cancel();
       if (_pool._shared[_key] == this) _pool._shared.remove(_key);
     }
     if (_closed.isCompleted) return Future.value();
@@ -400,10 +413,15 @@ final class TelegramConnection {
   Future<T> call<T>(
     SourcePriority priority,
     CancelToken cancel,
-    Future<T> Function(TelegramClient client) request,
-  ) => abortable(
+    Future<T> Function(TelegramClient client) request, {
+    bool paced = false,
+  }) => abortable(
     cancel,
     _gate.run(priority, () async {
+      if (paced) {
+        await _pace(cancel);
+        await _gate.clear();
+      }
       var waited = false;
       while (true) {
         final dead = _dead;
@@ -428,6 +446,22 @@ final class TelegramConnection {
       }
     }),
   );
+
+  /// A scan lists slowly, for the whole session. The bytes of a file are not
+  /// paced.
+  Future<void> _pace(CancelToken cancel) async {
+    if (_scanRow > 0) {
+      await pause(
+        _scanRow < ConnectionPool.scanBurst
+            ? ConnectionPool.scanGap
+            : ConnectionPool.scanGap * 2,
+        cancel,
+      );
+    }
+    _scanRow++;
+    _rest?.cancel();
+    _rest = _pool._schedule(ConnectionPool.scanRest, () => _scanRow = 0);
+  }
 
   /// Waits [delay] by the clock of the pool.
   Future<void> pause(Duration delay, CancelToken cancel) async {

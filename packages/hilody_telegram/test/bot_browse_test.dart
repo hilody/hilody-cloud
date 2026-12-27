@@ -259,8 +259,9 @@ void main() {
         'chats': {'u42': 6},
       };
       expect(await kept(), now);
-      final opened = provider as TelegramBotProvider;
-      unwrap(await opened.resetFolders(['u42', 'u66'], cancel: cancel));
+      unwrap(
+        await (provider as RemoteScanProvider).probe('u66', cancel: cancel),
+      );
       expect(await kept(), now);
     });
 
@@ -421,7 +422,7 @@ void main() {
       final page = level('c7');
       await pump();
       final opened = provider as TelegramBotProvider;
-      unwrap(await opened.resetFolders([], cancel: cancel));
+      unwrap(await opened.removeFolder('c7', cancel: cancel));
       hold.complete();
       await page;
       expect(await kept(), {'owner': null, 'chats': <String, int>{}});
@@ -564,7 +565,7 @@ void main() {
     });
   });
 
-  test('the list is set again from the library folders', () async {
+  test('a removed library folder leaves the list, the owner stays', () async {
     rig.login.value = {
       'key': 'fake-key',
       'bot': {
@@ -573,25 +574,33 @@ void main() {
       },
     };
     final opened = provider as TelegramBotProvider;
-    unwrap(
-      await opened.resetFolders(['c7', 'c11.3', 'bad key'], cancel: cancel),
-    );
-    // The owner stays, though the folder of their songs was not added.
+    for (final key in ['c8', 'u42', 'c9', 'bad key']) {
+      unwrap(await opened.removeFolder(key, cancel: cancel));
+    }
     expect(await kept(), {
       'owner': 42,
-      'chats': {'u42': 9, 'c7': 30, 'c11.3': 0},
-    });
-    song(9, chat: owner);
-    expect(names(await level('u42')), ['song9.mp3']);
-    // After a new sign-in nothing is known.
-    rig.login.value = {'key': 'fake-new-key'};
-    final again = rig.open(generation: 'g2') as TelegramBotProvider;
-    unwrap(await again.resetFolders(['u43', 'c7'], cancel: cancel));
-    expect(await kept(), {
-      'owner': 43,
-      'chats': {'u43': 0, 'c7': 0},
+      'chats': {'u42': 9, 'c7': 30},
     });
   });
+
+  test(
+    'a scan adds the folders the list lacks, and guesses no owner',
+    () async {
+      rig.telegram.join(other, 'Fake group', forum: true);
+      final opened = provider as RemoteScanProvider;
+      // After a new sign-in nothing is known.
+      for (final key in ['u43', 'c7', 'c8.3', 'u42']) {
+        final probe = opened.probe(key, cancel: cancel);
+        // A scan asks 500 ms apart.
+        await rig.time.pass(const Duration(milliseconds: 500));
+        unwrap(await probe);
+      }
+      expect(await kept(), {
+        'owner': null,
+        'chats': {'c7': 0, 'c8.3': 0},
+      });
+    },
+  );
 
   test('a bot never calls what only an account does', () async {
     rig.telegram.bots['1:${'a' * 30}'] = 1111;

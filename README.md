@@ -15,10 +15,10 @@ The app takes these packages from this repository and pins one commit.
 
 **Not in the app yet.** Here are the connection library (`rust/telegram_core`), a
 command line program that tries it out (`rust/tg_probe`) and the start of the Dart
-side: `hilody_telegram` holds the connections and plays a song of a message, over a
-`TelegramClient` that only the test double implements. It cannot sign in, browse or
-scan yet, and `hilody_telegram_native` is empty. No released Hilody can sign in to
-Telegram.
+side: `hilody_telegram` signs in, plays a song of a message, and lets a bot browse
+and scan its chats, all over a `TelegramClient` that only the test double
+implements. An account cannot browse or scan yet, and `hilody_telegram_native` is
+empty. No released Hilody can sign in to Telegram.
 
 ### What the two sources will do
 
