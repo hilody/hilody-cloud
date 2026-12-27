@@ -16,7 +16,12 @@ use crate::sponsored::{sponsored, Ad, Media};
 
 /// A link typed as plain text comes without a scheme.
 fn with_scheme(url: String) -> String {
-    let has = url.contains("://") || url.starts_with("tg:") || url.starts_with("mailto:");
+    // A `://` further in belongs to the address, not to a scheme of its own.
+    let has = url
+        .split_once("://")
+        .is_some_and(|(scheme, _)| !scheme.contains(['/', '?', '#']))
+        || url.starts_with("tg:")
+        || url.starts_with("mailto:");
     if has {
         url
     } else {
@@ -186,5 +191,23 @@ impl Client {
             Ok(TgReportStep::Done(outcome))
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_scheme;
+
+    #[test]
+    fn only_a_link_without_a_scheme_gets_one() {
+        for (typed, opened) in [
+            ("example.com/a", "https://example.com/a"),
+            ("t.me/x?u=https://a.b", "https://t.me/x?u=https://a.b"),
+            ("http://a.b", "http://a.b"),
+            ("tg://join?invite=x", "tg://join?invite=x"),
+            ("mailto:a@b.c", "mailto:a@b.c"),
+        ] {
+            assert_eq!(with_scheme(typed.into()), opened);
+        }
     }
 }
