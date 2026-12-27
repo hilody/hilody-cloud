@@ -138,6 +138,7 @@ fn silent() -> (Vec<DcOption>, Arc<Mutex<(usize, usize)>>) {
 /// Nothing answers here, so the paused clock runs straight to the deadline.
 #[tokio::test(start_paused = true)]
 async fn every_call_ends_at_its_deadline() {
+    let started = tokio::time::Instant::now();
     let (dcs, _) = silent();
     let (client, _) = client_on(dcs.clone());
     client
