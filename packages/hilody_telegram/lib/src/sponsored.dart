@@ -51,7 +51,7 @@ final class SponsoredCard {
     _viewed = true;
     try {
       await _call((c) => c.sponsoredViewed(post));
-    } on TelegramFailure catch (_) {}
+    } catch (_) {}
   }
 
   /// Reports a click, and only then gives what to open, also when the report
@@ -71,7 +71,7 @@ final class SponsoredCard {
       await _call(
         (c) => c.sponsoredClicked(post, media: media, fullscreen: fullscreen),
       );
-    } on TelegramFailure catch (_) {}
+    } catch (_) {}
     return uri == null ? null : (uri: uri, confirm: needsConfirm(uri));
   }
 
@@ -119,9 +119,7 @@ base mixin AccountSponsored on TelegramProvider {
         page.postsBetween,
         page.firstAfterPosts,
       );
-    } on TelegramFailure catch (_) {
-      return const SponsoredShown();
-    } on SourceError catch (_) {
+    } catch (_) {
       return const SponsoredShown();
     }
   }
