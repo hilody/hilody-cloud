@@ -6,7 +6,8 @@ abstract interface class TelegramClient {
   /// Two connections with the key of one login make Telegram revoke it.
   Future<void> open(TelegramLogin login);
 
-  /// A key or the home datacenter changed: what [open] takes next time.
+  /// A key or the home datacenter changed: what [open] takes next time. Every
+  /// change must be delivered before [close] completes.
   Stream<TelegramLogin> get loginChanges;
 
   Future<TgUser> me();
@@ -20,7 +21,9 @@ abstract interface class TelegramClient {
   Future<Uint8List> part(TgFile file, int offset, int limit);
   Future<Uint8List?> thumbnail(TgFile file);
 
-  /// Completes once the connection is fully closed. No call follows.
+  /// Completes once the connection is fully closed; pending calls fail as
+  /// `closed`. No call follows. When it throws, the key counts as still in use
+  /// and it is called again.
   Future<void> close();
 }
 

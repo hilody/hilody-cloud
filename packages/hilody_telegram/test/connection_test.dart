@@ -221,4 +221,187 @@ void main() {
     expect(errorOf(after).kind, SourceErrorKind.cancelled);
     expect(rig.telegram.count('me'), 1);
   });
+
+  Future<Result<ConnectionResult, SourceError>> connect(StorageProvider p) =>
+      p.connect(cancel: CancelToken());
+
+  test('a request resting on a limit does not reach a closed client', () async {
+    rig.telegram.failures['me'] = [
+      const TelegramFailure(TelegramFailureKind.rateLimited, seconds: 4),
+    ];
+    final check = rig.open(accountUid: null);
+    final asked = connect(check);
+    await pump();
+    await Rig.close(check);
+    await rig.time.pass(const Duration(seconds: 4));
+    expect(errorOf(await asked).kind, SourceErrorKind.cancelled);
+    expect(rig.telegram.count('me'), 1);
+  });
+
+  test('a check given up while it opens asks nothing', () async {
+    final hold = Completer<void>();
+    rig.telegram.holds['open'] = hold.future;
+    final check = rig.open(accountUid: null);
+    final asked = connect(check);
+    await pump();
+    final closing = Rig.close(check);
+    await pump();
+    expect(rig.telegram.count('close'), 0, reason: 'open is still running');
+    hold.complete();
+    await closing;
+    expect(errorOf(await asked).kind, SourceErrorKind.cancelled);
+    expect(rig.telegram.count('me'), 0);
+    expect(rig.telegram.count('close'), 1);
+  });
+
+  test('a queued request does not reach a closed client', () async {
+    rig.post([1, 2]);
+    final provider = rig.open();
+    await use(provider);
+    rig.telegram.holds['file'] = Completer<void>().future;
+    Future<Result<SourceStreamResponse, SourceError>> ask(SourcePriority p) =>
+        provider.openRange(
+          locator,
+          start: 0,
+          priority: p,
+          cancel: CancelToken(),
+        );
+    final play = ask(SourcePriority.playback);
+    await pump();
+    final scan = ask(SourcePriority.scan);
+    await pump();
+    await Rig.close(provider);
+    await rig.time.pass(linger);
+    expect(errorOf(await play).kind, SourceErrorKind.cancelled);
+    expect(errorOf(await scan).kind, SourceErrorKind.cancelled);
+    expect(rig.telegram.count('file'), 1);
+  });
+
+  test('a client that throws anything else gives a source error', () async {
+    rig.telegram.failures['open'] = [StateError('fake')];
+    final provider = rig.open();
+    expect(errorOf(await connect(provider)).kind, SourceErrorKind.protocol);
+    rig.telegram.failures['me'] = [StateError('fake')];
+    expect(errorOf(await connect(provider)).kind, SourceErrorKind.protocol);
+  });
+
+  test('a close that failed keeps the key in use until one succeeds', () async {
+    final first = rig.open();
+    await use(first);
+    rig.telegram.failures['close'] = [StateError('one'), StateError('two')];
+    await Rig.close(first);
+    await rig.time.pass(linger);
+    final next = rig.open();
+    expect(errorOf(await connect(next)).kind, SourceErrorKind.protocol);
+    expect(rig.telegram.failures['close'], isEmpty, reason: 'asked again');
+    expect(rig.telegram.count('open'), 1);
+    await use(next);
+    expect(rig.telegram.count('open'), 2);
+    expect(rig.telegram.duplicated, isFalse);
+  });
+
+  test('a close that hangs times the next opening out', () async {
+    const limit = Duration(seconds: 15);
+    final check = rig.open(accountUid: null);
+    await use(check);
+    final hold = Completer<void>();
+    rig.telegram.holds['close'] = hold.future;
+    var released = false;
+    unawaited(Rig.close(check).then((_) => released = true));
+    final next = rig.open();
+    final asked = connect(next);
+    await rig.time.pass(limit - second);
+    expect(released, isFalse);
+    await rig.time.pass(second);
+    expect(released, isTrue);
+    expect(errorOf(await asked).kind, SourceErrorKind.timeout);
+    expect(rig.telegram.count('open'), 1);
+    hold.complete();
+    await pump();
+    await use(next);
+    expect(rig.telegram.count('open'), 2);
+    expect(rig.telegram.duplicated, isFalse);
+  });
+
+  test('an opening takes the login that changed while it waited', () async {
+    final first = rig.open();
+    await use(first);
+    final hold = Completer<void>();
+    rig.telegram.holds['close'] = hold.future;
+    await Rig.close(first);
+    await rig.time.pass(linger);
+    final next = use(rig.open());
+    await pump();
+    rig.telegram.clients.first.changeLogin({'key': 'fake-key', 'dc': 2});
+    hold.complete();
+    await next;
+    expect(rig.telegram.clients.last.openedWith!.auth['dc'], 2);
+  });
+
+  test('an older login is never written after a newer one', () async {
+    final first = rig.open();
+    await use(first);
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final old = rig.telegram.clients.single;
+    old.changeLogin({'key': 'fake-key', 'dc': 2});
+    await rig.time.pass(second);
+    old.changeLogin({'key': 'fake-key', 'dc': 3});
+    await rig.time.pass(second);
+    await Rig.close(first);
+    await rig.time.pass(linger);
+    await use(rig.open());
+    rig.telegram.clients.last.changeLogin({'key': 'fake-key', 'dc': 4});
+    await rig.time.pass(second);
+    hold.complete();
+    await pump();
+    expect([for (final a in rig.login.written) a['dc']], [2, 4]);
+  });
+
+  test('a login changed while one is written is written too', () async {
+    await use(rig.open());
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final client = rig.telegram.clients.single;
+    client.changeLogin({'key': 'fake-key', 'dc': 2});
+    await rig.time.pass(second);
+    client.changeLogin({'key': 'fake-key', 'dc': 3});
+    hold.complete();
+    await rig.time.pass(second);
+    expect(rig.login.value, {'key': 'fake-key', 'dc': 3});
+  });
+
+  test('a login changed on a check is still one key', () async {
+    await use(rig.open(accountUid: null));
+    rig.telegram.clients.single.changeLogin({'key': 'fake-key', 'dc': 2});
+    rig.login.value = {'key': 'fake-key', 'dc': 2};
+    final asked = connect(rig.open());
+    await pump();
+    expect(rig.telegram.count('open'), 1);
+    expect(rig.telegram.duplicated, isFalse);
+    await rig.time.pass(const Duration(seconds: 15));
+    expect(errorOf(await asked).kind, SourceErrorKind.timeout);
+  });
+
+  test('the last user giving back writes the login at once', () async {
+    final provider = rig.open();
+    await use(provider);
+    rig.telegram.clients.single.changeLogin({'key': 'fake-key', 'dc': 2});
+    await Rig.close(provider);
+    await pump();
+    expect(rig.login.value, {'key': 'fake-key', 'dc': 2});
+  });
+
+  test('a signed out login is forgotten', () async {
+    final provider = rig.open();
+    await use(provider);
+    final client = rig.telegram.clients.single;
+    client.changeLogin({'key': 'fake-key', 'dc': 2});
+    await rig.time.pass(second);
+    unwrap(await (provider as SignOutProvider).signOut(cancel: CancelToken()));
+    await pump();
+    rig.login.value = {'key': 'other'};
+    await use(rig.open());
+    expect(rig.telegram.clients.last.openedWith!.auth, {'key': 'other'});
+  });
 }
