@@ -1,0 +1,7 @@
+# Run `flutter_rust_bridge_codegen generate` here, after `flutter pub get`.
+rust_input: crate::api
+rust_root: ../../rust/telegram_bridge
+dart_output: lib/src/rust
+# The app has a bridge of its own, with the default name.
+dart_entrypoint_class_name: TelegramRustLib
+web: false

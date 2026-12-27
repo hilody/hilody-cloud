@@ -9,16 +9,21 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
 | `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning, playing and the rules of sponsored messages over a test double, see [Telegram](#telegram). |
-| `hilody_telegram_native` | Will build the Telegram connection library. Builds nothing yet. |
+| `hilody_telegram_native` | Builds the Telegram connection library for Android and Linux, and is the `TelegramClient` over it. |
 
 ## Telegram
 
-**Not in the app yet.** Here are the connection library (`rust/telegram_core`), a
-command line program that tries it out (`rust/tg_probe`) and the start of the Dart
-side: `hilody_telegram` signs in, plays a song of a message, browses and scans the
-chats of a bot or an account, and holds the rules of the sponsored messages of a
-channel, all over a `TelegramClient` that only the test double implements. `hilody_telegram_native` is empty. No released Hilody can sign
-in to Telegram.
+**Not in the app yet**: no released Hilody can sign in to Telegram. Here are:
+
+- `rust/telegram_core`, the connection library, and `rust/tg_probe`, a command line
+  program that tries it out.
+- `hilody_telegram`: signs in, plays a song of a message, browses and scans the chats
+  of a bot or an account, and holds the rules of the sponsored messages of a channel,
+  all over a `TelegramClient`. Its tests use a test double.
+- `rust/telegram_bridge` and `hilody_telegram_native`: the library as a second native
+  library of an app, and the `TelegramClient` over it. It takes the `api_id` and
+  `api_hash` of the app; this repository holds none. It has not been tried against
+  the Telegram servers yet.
 
 ### What the two sources will do
 
@@ -76,9 +81,6 @@ to a channel post per line. `tool/tg logout` ends a bot session,
 `tool/tg logout --as account` an account session. The account commands speak
 Vietnamese.
 
-`rust/frb_probe` and `tool/two_libs` check that a second native library loads next
-to the app's own.
-
 ### Upgrading grammers
 
 The library speaks to Telegram through [grammers](https://github.com/Lonami/grammers).
@@ -110,6 +112,10 @@ installed app was built from exactly this code.
 
 Dart 3.13.3 and bash 4 or newer; no Flutter needed, except for
 `hilody_telegram_native`, which is outside the workspace and has its own lock.
+
+After changing `rust/telegram_bridge/src/api`, run `flutter_rust_bridge_codegen generate`
+(2.13.0) in `packages/hilody_telegram_native` and commit what it makes; CI compares.
+The native libraries are built only by CI, or by an app that takes the package.
 
 ```bash
 dart pub get

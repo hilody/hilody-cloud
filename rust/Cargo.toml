@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["frb_probe", "telegram_core", "tg_probe"]
+members = ["telegram_bridge", "telegram_core", "tg_probe"]
 
 [workspace.package]
 version = "0.1.0"

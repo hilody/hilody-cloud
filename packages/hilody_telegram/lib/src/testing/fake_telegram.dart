@@ -34,6 +34,9 @@ final class FakeTelegram {
   final expiredTokens = <String>{};
   int _sessions = 0;
 
+  /// What `cancelSignIn` answers: a session may still be open.
+  bool cancelLeavesSession = false;
+
   /// Who signed in with each key.
   final _users = <String, TgUser>{};
 
@@ -429,10 +432,11 @@ final class FakeTelegramClient implements TelegramClient {
   }
 
   @override
-  Future<void> cancelSignIn() async {
+  Future<bool> cancelSignIn() async {
     await _call('cancelSignIn');
     _rotate?.cancel();
     unawaited(_qr?.close());
+    return _server.cancelLeavesSession;
   }
 
   @override

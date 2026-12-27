@@ -460,7 +460,7 @@ final class TelegramConnection {
       if (_opened) {
         _write();
         _attempt = null;
-        return const TelegramFailure(TelegramFailureKind.protocol);
+        return const TelegramFailure(TelegramFailureKind.network);
       }
     }
     unawaited(_changes?.cancel());

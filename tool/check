@@ -13,7 +13,7 @@ fi
 static_checks() {
   local p rc failed=0
   # Also refuses an import that the package's own pubspec.yaml does not declare.
-  # The packages only: tool/two_libs and a Flutter package have their own pubspec.
+  # The packages only: a Flutter package has its own pubspec.
   dart analyze --fatal-infos "${packages[@]/#/packages/}"
   for p in "${packages[@]}"; do
     rc=0

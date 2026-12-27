@@ -1,3 +1,5 @@
-/// The name of the library this package builds: `lib<name>.so`. It sits beside
-/// the app's own bridge, so the two must never share a name.
-const telegramBridgeLibrary = 'hilody_telegram_bridge';
+/// The [TelegramClient] of `hilody_telegram` over the library this package
+/// builds. It takes the `api_id` and `api_hash` of the app: none is kept here.
+library;
+
+export 'src/native_client.dart';

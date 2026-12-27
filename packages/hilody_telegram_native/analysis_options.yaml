@@ -3,6 +3,11 @@ include: package:lints/recommended.yaml
 analyzer:
   exclude:
     - build/**
+    # Copied build tooling with a pubspec of its own.
+    - cargokit/**
+    # The codegen adds these two when they are missing.
+    - android/**
+    - linux/**
   errors:
     avoid_dynamic_calls: error
 
