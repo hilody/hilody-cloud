@@ -156,6 +156,8 @@ async fn every_call_ends_at_its_deadline() {
         kind(client.sign_in_bot(TOKEN.into()).await),
         Some(FailureKind::Timeout)
     );
+    // Three calls, none longer than the client's limit.
+    assert!(started.elapsed() <= Duration::from_secs(3 * 9));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
