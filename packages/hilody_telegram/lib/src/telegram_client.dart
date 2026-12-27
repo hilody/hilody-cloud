@@ -54,10 +54,12 @@ abstract interface class TelegramClient {
   /// files, while every message counts for the `top` of the page.
   Future<TgIdPage> messagesById(TgChatId chat, List<int> ids);
 
-  /// Where the box of the private chats stands now.
-  Future<TgMark> mark();
+  /// Where the change log of [channel] stands now; without one, the box of the
+  /// private chats. Fails as `notFound` once the bot no longer sees it.
+  Future<TgMark> mark([TgChatId? channel]);
 
-  /// The next part of the change log of a channel, about 100 messages.
+  /// The next part of the change log of a channel, about 100 messages. A private
+  /// chat has none of its own: the box holds the messages of every person.
   Future<TgChanges> changes(TgChatId chat, TgMark since);
 
   /// The first `/start <code>` sent to the bot after [since], if any.
@@ -198,6 +200,7 @@ final class TgIdPage {
 final class TgChanges {
   const TgChanges({
     this.files = const [],
+    this.deleted = const [],
     required this.next,
     this.done = false,
     this.tooLong = false,
@@ -205,6 +208,9 @@ final class TgChanges {
 
   /// Documents added or edited.
   final List<TgFile> files;
+
+  /// Ids of removed messages. Those of the box name no chat.
+  final List<int> deleted;
   final TgMark next;
   final bool done;
 
@@ -233,6 +239,8 @@ final class TgFile {
     this.name,
     this.title,
     this.performer,
+    this.duration,
+    this.date,
     this.music = false,
     this.voice = false,
     this.topic = 1,
@@ -260,6 +268,12 @@ final class TgFile {
   final String? name;
   final String? title;
   final String? performer;
+
+  /// The length the message states, for music.
+  final Duration? duration;
+
+  /// When it was posted; an edit does not move it.
+  final DateTime? date;
 
   /// Sent as music, not as a plain document.
   final bool music;

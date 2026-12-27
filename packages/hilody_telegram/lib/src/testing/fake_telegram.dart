@@ -78,20 +78,37 @@ final class FakeTelegram {
   /// Messages without a document, a `/start` among them.
   final _texts = <(TgChatId, int)>{};
 
-  /// The change log of each channel, oldest first: the message of each entry.
-  final _log = <TgChatId, List<int>>{};
+  /// The change log of each channel, and the one box of the private chats,
+  /// oldest first.
+  final _logs =
+      <TgChatId, List<({TgChatId chat, int message, bool deleted})>>{};
+
+  List<({TgChatId chat, int message, bool deleted})> _log(TgChatId chat) =>
+      _logs[chat.kind == TgChatKind.user
+              ? const (kind: TgChatKind.user, id: 0)
+              : chat] ??=
+          [];
+
+  void _note(TgChatId chat, int message, {bool deleted = false}) =>
+      _log(chat).add((chat: chat, message: message, deleted: deleted));
 
   /// A chat whose log no longer reaches back.
   final logTooLong = <TgChatId>{};
   static const logPage = 100;
 
   /// Asks by id the bot may make before it is told to wait.
+  /// The allowance comes back [idWait] seconds after it ran out.
   int idAsks = 10;
+  int idBurst = 10;
   int idWait = 8;
+  Timer? _recovery;
+
+  /// Ids an ask by id leaves without an answer.
+  final unanswered = <int>{};
   final asked = <List<int>>[];
 
-  /// `/start` messages: the sender, its id, the text.
-  final starts = <({int user, int message, String text})>[];
+  /// `/start` messages: the sender, its id, the text, its place in the box.
+  final starts = <({int user, int message, String text, int at})>[];
 
   void join(TgChatId chat, String title, {bool forum = false}) =>
       chats[chat] = TgChat(id: chat, title: title, forum: forum);
@@ -99,14 +116,20 @@ final class FakeTelegram {
   /// A message with no document.
   void say(TgChatId chat, int message) {
     _texts.add((chat, message));
-    (_log[chat] ??= []).add(message);
+    _note(chat, message);
   }
 
   /// [user] sends [text] to the bot; answers the id of the message. Ids of
   /// private chats are one row for all of them.
   int start(int user, String text, int message) {
-    starts.add((user: user, message: message, text: text));
-    say((kind: TgChatKind.user, id: user), message);
+    final chat = (kind: TgChatKind.user, id: user);
+    say(chat, message);
+    starts.add((
+      user: user,
+      message: message,
+      text: text,
+      at: _log(chat).length,
+    ));
     return message;
   }
 
@@ -119,12 +142,18 @@ final class FakeTelegram {
     return client;
   }
 
+  /// Posts a message, or edits the one with its id.
   void post(TgFile file, List<int> bytes) {
     _files[(file.chat, file.message)] = (file, Uint8List.fromList(bytes));
-    (_log[file.chat] ??= []).add(file.message);
+    _note(file.chat, file.message);
   }
 
-  void delete(TgChatId chat, int message) => _files.remove((chat, message));
+  void delete(TgChatId chat, int message) {
+    final file = _files.remove((chat, message));
+    if (_texts.remove((chat, message)) || file != null) {
+      _note(chat, message, deleted: true);
+    }
+  }
 
   int count(String method) => calls.where((c) => c == method).length;
 }
@@ -348,6 +377,8 @@ final class FakeTelegramClient implements TelegramClient {
     name: f.name,
     title: f.title,
     performer: f.performer,
+    duration: f.duration,
+    date: f.date,
     music: f.music,
     voice: f.voice,
     topic: f.topic,
@@ -396,6 +427,13 @@ final class FakeTelegramClient implements TelegramClient {
     }
     if (ids.length > 100) throw StateError('messagesById: too many ids');
     if (_server.idAsks == 0) {
+      _server._recovery ??= _server.schedule(
+        Duration(seconds: _server.idWait),
+        () {
+          _server._recovery = null;
+          _server.idAsks = _server.idBurst;
+        },
+      );
       throw TelegramFailure(
         TelegramFailureKind.rateLimited,
         seconds: _server.idWait,
@@ -419,29 +457,49 @@ final class FakeTelegramClient implements TelegramClient {
           : _server._holds(chat, id);
       if (held && id > top) top = id;
     }
-    return TgIdPage(files: files, answered: ids.length, top: top);
+    return TgIdPage(
+      files: files,
+      answered: ids.where((id) => !_server.unanswered.contains(id)).length,
+      top: top,
+    );
   }
 
-  /// The box of the private chats: one step per `/start`.
+  void _member(TgChatId chat) {
+    if (chat.kind != TgChatKind.user && !_server.chats.containsKey(chat)) {
+      throw const TelegramFailure(TelegramFailureKind.notFound);
+    }
+  }
+
+  /// The place after the last entry, counted from 1.
   @override
-  Future<TgMark> mark() async {
+  Future<TgMark> mark([TgChatId? channel]) async {
     await _asBot('mark');
-    return TgMark(_server.starts.length);
+    final chat = channel ?? (kind: TgChatKind.user, id: 0);
+    _member(chat);
+    return TgMark(_server._log(chat).length + 1);
   }
 
   @override
   Future<TgChanges> changes(TgChatId chat, TgMark since) async {
     await _asBot('changes');
-    final log = _server._log[chat] ?? const <int>[];
+    _member(chat);
+    final log = _server._log(chat);
     if (_server.logTooLong.contains(chat)) {
-      return TgChanges(next: TgMark(log.length), tooLong: true);
+      return TgChanges(next: TgMark(log.length + 1), tooLong: true);
     }
-    final from = since.pts - 1;
+    final from = min(since.pts - 1, log.length);
     final to = min(from + FakeTelegram.logPage, log.length);
+    final page = log.sublist(from, to);
     return TgChanges(
       files: [
-        for (final id in log.sublist(from, to))
-          if (_server._files[(chat, id)] case final file?) _copy(file.$1),
+        for (final entry in page)
+          if (!entry.deleted)
+            if (_server._files[(entry.chat, entry.message)] case final file?)
+              _copy(file.$1),
+      ],
+      deleted: [
+        for (final entry in page)
+          if (entry.deleted) entry.message,
       ],
       next: TgMark(to + 1),
       done: to == log.length,
@@ -451,8 +509,8 @@ final class FakeTelegramClient implements TelegramClient {
   @override
   Future<TgOwner?> startedBy(String code, TgMark since) async {
     await _asBot('startedBy');
-    for (final start in _server.starts.skip(since.pts)) {
-      if (start.text == '/start $code') {
+    for (final start in _server.starts) {
+      if (start.at >= since.pts && start.text == '/start $code') {
         return TgOwner(id: start.user, message: start.message);
       }
     }
