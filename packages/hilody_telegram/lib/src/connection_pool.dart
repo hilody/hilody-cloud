@@ -72,6 +72,9 @@ final class _Saved {
 final class ScanMemory {
   /// Their mark could not be had the last time: asked alone.
   final alone = <TgChatId>{};
+
+  /// When the chat list was last read for a chat and did not open it.
+  final unopened = <TgChatId, DateTime>{};
 }
 
 /// One connection per account and sign-in, shared and counted. The key of a

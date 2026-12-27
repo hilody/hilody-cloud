@@ -33,7 +33,7 @@ const scanCaps = ScanCapabilities(
 const _fresh = Duration(hours: 24);
 
 /// The least time between two walks of a chat that still owes one.
-const _recheck = Duration(hours: 6);
+const recheck = Duration(hours: 6);
 
 /// The root signal of a folder that owes a walk: it equals no mark, so every
 /// pass looks at it again.
@@ -264,7 +264,7 @@ base mixin ChatScan<N extends ChatNode, F extends ChatFolder<N>>
         continue;
       }
       final age = now().difference(node.at);
-      if (age.isNegative || age >= (node.flagged ? _recheck : _fresh)) {
+      if (age.isNegative || age >= (node.flagged ? recheck : _fresh)) {
         walkAgain(folder);
         continue;
       }
@@ -291,7 +291,7 @@ base mixin ChatScan<N extends ChatNode, F extends ChatFolder<N>>
       if (covering && folder.node.state == 'ok') {
         if (await retained(key)) {
           certified.add(key);
-        } else if (age >= _recheck) {
+        } else if (age >= recheck) {
           // A song is missing here: only a walk can certify the folder.
           walkAgain(folder);
           continue;

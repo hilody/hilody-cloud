@@ -175,6 +175,15 @@ base mixin AccountScan
     _asked.clear();
   }
 
+  /// Whether the chat list was lately read for [chat] in vain. A scan then does
+  /// not read it again; whoever opens or picks the chat does.
+  bool _unopenedLately(TelegramConnection held, TgChatId chat) {
+    final at = held.memory.unopened[chat];
+    if (at == null) return false;
+    final age = now().difference(at);
+    return !age.isNegative && age < recheck;
+  }
+
   /// A private chat other than Saved Messages, a bot among them, and a topic.
   @override
   bool unreadChat(TelegramConnection held, TgChatId chat, int? topic) =>
@@ -198,8 +207,10 @@ base mixin AccountScan
     // kept from now on.
     if (chat.kind == TgChatKind.channel &&
         !held.account.chats.containsKey(folderKey) &&
-        !held.hashes.containsKey(chat)) {
+        !held.hashes.containsKey(chat) &&
+        !_unopenedLately(held, chat)) {
       await listChats(held, scanPriority, cancel);
+      if (!held.hashes.containsKey(chat)) held.memory.unopened[chat] = now();
     }
     final hash = chat.kind == TgChatKind.channel
         ? held.account.chats[folderKey] ?? held.hashes[chat]
@@ -274,8 +285,14 @@ base mixin AccountScan
     ];
     while (batches.isNotEmpty) {
       final batch = batches.removeLast();
+      Future<Map<TgChatId, int>> marks(TelegramClient client) =>
+          client.marks(batch);
+      // [ask] reads the chat list for a chat that is unknown.
+      final quiet = batch.any((c) => _unopenedLately(held, c));
       try {
-        final found = await ask(held, cancel, (c) => c.marks(batch));
+        final found = await (quiet
+            ? held.call(scanPriority, cancel, marks, paced: true)
+            : ask(held, cancel, marks));
         for (final MapEntry(:key, :value) in found.entries) {
           _signals[key] = key.kind == TgChatKind.channel
               ? 'p$value'
@@ -289,6 +306,9 @@ base mixin AccountScan
           _spoiled[batch.single] = failure;
           _asked.add(batch.single);
           memory.alone.add(batch.single);
+          if (failure.kind == TelegramFailureKind.chatUnknown && !quiet) {
+            memory.unopened[batch.single] = now();
+          }
         } else {
           final half = batch.length ~/ 2;
           batches.addAll([batch.sublist(0, half), batch.sublist(half)]);

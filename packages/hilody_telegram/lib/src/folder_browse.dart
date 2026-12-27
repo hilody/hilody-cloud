@@ -94,6 +94,7 @@ final class TelegramAccountProvider extends TelegramProvider
     for (final chat in chats) {
       final key = folderKey(chat.id);
       held.hashes[chat.id] = chat.accessHash;
+      held.memory.unopened.remove(chat.id);
       if (chat.restriction case final reason?) {
         held.restricted[key] = reason;
       } else {
