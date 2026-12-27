@@ -4,10 +4,8 @@ library;
 
 import 'dart:math';
 
+import 'scan_pass.dart' show idBatch;
 import 'telegram_client.dart';
-
-/// Ids in one request.
-const idBatch = 100;
 
 typedef AskIds = Future<TgIdPage> Function(List<int> ids);
 
