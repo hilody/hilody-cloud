@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:hilody_telegram/hilody_telegram.dart';
 
 import 'convert.dart';
@@ -69,6 +71,42 @@ final class NativeTelegramClient implements TelegramClient {
 
   bool _closed = false;
   Future<void>? _closing;
+
+  /// Holds [qr] while the app is out of sight: true once it shows again, false
+  /// when the wait is given up.
+  Completer<bool>? _wake;
+  int _givenUp = 0;
+
+  void _rouse(bool shown) {
+    final wake = _wake;
+    _wake = null;
+    wake?.complete(shown);
+  }
+
+  /// `detached`: the window is gone while the app plays on.
+  static bool _seen(AppLifecycleState? state) => switch (state) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+    _ => true,
+  };
+
+  /// No new link is asked for while nobody can see it.
+  Future<bool> _shown() async {
+    if (_seen(WidgetsBinding.instance.lifecycleState)) return true;
+    final wake = _wake = Completer<bool>();
+    // Not `onShow`: a new window goes from `detached` straight to `resumed`.
+    final app = AppLifecycleListener(
+      onStateChange: (state) {
+        if (_seen(state)) _rouse(true);
+      },
+    );
+    try {
+      return await wake.future;
+    } finally {
+      app.dispose();
+    }
+  }
 
   Future<BridgeClient> _start() async {
     try {
@@ -159,8 +197,9 @@ final class NativeTelegramClient implements TelegramClient {
     var listening = true;
     out = StreamController(
       onListen: () async {
+        final given = _givenUp;
         try {
-          while (listening) {
+          while (listening && await _shown() && given == _givenUp) {
             final step = await _step((bridge) => bridge.qrNext());
             out.add(step);
             if (step is! SignInQr) break;
@@ -173,6 +212,7 @@ final class NativeTelegramClient implements TelegramClient {
       // The call that waits runs out by itself; no other is made.
       onCancel: () {
         listening = false;
+        _rouse(false);
       },
     );
     return out.stream;
@@ -180,6 +220,8 @@ final class NativeTelegramClient implements TelegramClient {
 
   @override
   Future<bool> cancelSignIn() async {
+    _givenUp++;
+    _rouse(false);
     // Nothing was ever started.
     if (_starting == null && !_closed) return false;
     return _run((bridge) => bridge.cancelSignIn());
@@ -368,7 +410,10 @@ final class NativeTelegramClient implements TelegramClient {
       );
 
   @override
-  Future<void> close() => _closing ??= _close();
+  Future<void> close() {
+    _rouse(false);
+    return _closing ??= _close();
+  }
 
   Future<void> _close() async {
     _closed = true;

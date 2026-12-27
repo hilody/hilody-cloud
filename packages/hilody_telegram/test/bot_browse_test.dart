@@ -664,6 +664,101 @@ void main() {
     });
   });
 
+  test('the chats are listed as added, each with what it is', () async {
+    const group = (kind: TgChatKind.channel, id: 9);
+    rig.telegram
+      ..join(channel, 'Zeta channel')
+      ..join(group, 'Alpha group', supergroup: true);
+    song(5);
+    song(5, chat: group);
+    await add('t.me/c/7/5');
+    await add('t.me/c/9/5');
+    Future<Map<String, TelegramChatType>> types() async => unwrap(
+      await (provider as TelegramBotProvider).chatTypes(cancel: cancel),
+    );
+    const listed = [('c7', 'Zeta channel'), ('c9', 'Alpha group')];
+    const kinds = {
+      'c7': TelegramChatType.channel,
+      'c9': TelegramChatType.supergroup,
+    };
+    expect(await root(), listed);
+    expect(await types(), kinds);
+
+    // A new connection learns them again from the one ask that names them.
+    await kept();
+    await Rig.close(provider);
+    await rig.time.pass(const Duration(seconds: 60));
+    provider = rig.open();
+    expect(await types(), kinds);
+    expect(await root(), listed);
+  });
+
+  test('saved ends once the keyring has the list, and says if not', () async {
+    song(5);
+    await add('t.me/c/7/5');
+    final opened = provider as TelegramBotProvider;
+    // No time passes: saved() itself writes.
+    unwrap(await opened.saved(cancel: cancel));
+    expect((rig.login.value!['bot']! as Map)['chats'], {'c7': 5});
+
+    rig.login.broken = true;
+    unwrap(await opened.removeFolder('c7', cancel: cancel));
+    final refused = errorOf(await opened.saved(cancel: cancel));
+    expect(refused.loginStoreUnavailable, isTrue);
+
+    rig.login.broken = false;
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    var done = false;
+    final saving = opened.saved(cancel: cancel).whenComplete(() => done = true);
+    await pump();
+    expect(done, isFalse);
+    hold.complete();
+    unwrap(await saving);
+    expect((rig.login.value!['bot']! as Map)['chats'], <String, int>{});
+  });
+
+  test('a change made while saved writes does not fail it', () async {
+    song(5);
+    song(6);
+    song(5, chat: other);
+    rig.telegram.join(other, 'Fake other');
+    final opened = provider as TelegramBotProvider;
+    await add('t.me/c/7/5');
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final first = opened.saved(cancel: cancel);
+    await pump();
+    await add('t.me/c/8/5');
+    final second = opened.saved(cancel: cancel);
+    // Takes the turn of the write the second one waits for.
+    await add('t.me/c/7/6');
+    // The provider is closed as well before the keyring answers.
+    await Rig.close(provider);
+    hold.complete();
+    unwrap(await first);
+    unwrap(await second);
+    expect((rig.login.value!['bot']! as Map)['chats'], {'c7': 6, 'c8': 5});
+  });
+
+  test('saved can be given up while the keyring is silent', () async {
+    song(5);
+    await add('t.me/c/7/5');
+    final opened = provider as TelegramBotProvider;
+    final hold = Completer<void>();
+    rig.login.hold = hold.future;
+    final impatient = CancelToken();
+    final given = opened.saved(cancel: impatient);
+    await pump();
+    impatient.cancel();
+    expect(errorOf(await given).kind, SourceErrorKind.cancelled);
+
+    final later = opened.saved(cancel: cancel);
+    hold.complete();
+    unwrap(await later);
+    expect((rig.login.value!['bot']! as Map)['chats'], {'c7': 5});
+  });
+
   test('a removed library folder leaves the list, the owner stays', () async {
     rig.login.value = {
       'key': 'fake-key',

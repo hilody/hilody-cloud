@@ -17,6 +17,7 @@ use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
 use grammers_tl_types::{Identifiable, RemoteCall};
 use tl::enums::auth::{Authorization, LoginToken, SentCode};
+use tokio::sync::Notify;
 
 use crate::bot::wipe;
 use crate::connection::{Connection, Limits};
@@ -46,6 +47,32 @@ pub enum CodeKind {
     Phrase,
     /// A plain text field will have to do.
     Unknown,
+}
+
+pub(crate) fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Seconds a link that ends at `expires` is shown before the next is asked for.
+/// Bounded both ways, in case the local clock is off: a fast one must not turn
+/// into a request every second.
+pub(crate) fn qr_life(expires: i32, now: u64) -> u32 {
+    let left = u64::try_from(expires).unwrap_or(0).saturating_sub(now);
+    u32::try_from(left.clamp(5, 30)).unwrap_or(30)
+}
+
+/// Waits for the scan, `life` seconds at most. A timer stands still while the
+/// machine sleeps and the clock does not: on waking the link is over.
+async fn until_scan(signal: &Notify, life: u32, now: impl Fn() -> u64) {
+    let end = now() + u64::from(life);
+    for _ in 0..life {
+        let second = tokio::time::timeout(Duration::from_secs(1), signal.notified());
+        if second.await.is_ok() || now() >= end {
+            return;
+        }
+    }
 }
 
 /// What the login waits for.
@@ -346,7 +373,7 @@ pub struct Login {
     retry: bool,
     /// The datacenter known to answer.
     reached: Option<i32>,
-    signal: Option<Arc<tokio::sync::Notify>>,
+    signal: Option<Arc<Notify>>,
 }
 
 pub(crate) fn wipe_bytes(secret: &mut [u8]) {
@@ -725,17 +752,8 @@ impl Login {
         let Step::Qr { expires, .. } = self.shown() else {
             return Err(LoginError::WrongStep);
         };
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        // Bounded both ways, in case the local clock is off: a fast one must not
-        // turn into a request every second.
-        let left = u64::try_from(expires)
-            .unwrap_or(0)
-            .saturating_sub(now)
-            .clamp(5, 30);
         if !self.retry {
-            let _ = tokio::time::timeout(Duration::from_secs(left), signal.notified()).await;
+            until_scan(&signal, qr_life(expires, unix_now()), unix_now).await;
         }
         self.export().await
     }
@@ -945,6 +963,27 @@ mod tests {
         drop(busy);
         assert_eq!(login.cancel().await, saved);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_link_ends_with_the_scan_its_time_or_the_sleep_of_the_machine() {
+        let begun = tokio::time::Instant::now();
+        let signal = Notify::new();
+        let awake = || 1000 + begun.elapsed().as_secs();
+
+        until_scan(&signal, 30, awake).await;
+        assert_eq!(begun.elapsed().as_secs(), 30);
+        // The clock was set back: no longer than that either.
+        until_scan(&signal, 30, || 1000).await;
+        assert_eq!(begun.elapsed().as_secs(), 60);
+        // It sleeps through the first second.
+        let slept = std::cell::Cell::new(1000);
+        until_scan(&signal, 30, || slept.replace(9000)).await;
+        assert_eq!(begun.elapsed().as_secs(), 61);
+
+        signal.notify_one();
+        until_scan(&signal, 30, awake).await;
+        assert_eq!(begun.elapsed().as_secs(), 61);
     }
 
     #[test]

@@ -327,6 +327,7 @@ void main() {
       telegram.clients.single.scan();
       await ended;
 
+      expect(steps.whereType<SignInQr>().first.left, FakeTelegram.qrLife);
       final links = steps.whereType<SignInQr>().map((s) => s.link).toList();
       expect(links, ['tg://login?token=fake-1', 'tg://login?token=fake-2']);
       expect(steps.last, isA<SignInDone>());

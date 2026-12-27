@@ -2777,11 +2777,13 @@ impl SseDecode for crate::api::types::SignInStepDto {
         let mut var_password =
             <Option<crate::api::types::PasswordStepDto>>::sse_decode(deserializer);
         let mut var_qrLink = <Option<String>>::sse_decode(deserializer);
+        let mut var_qrLeft = <Option<u32>>::sse_decode(deserializer);
         let mut var_done = <Option<crate::api::types::UserDto>>::sse_decode(deserializer);
         return crate::api::types::SignInStepDto {
             code: var_code,
             password: var_password,
             qr_link: var_qrLink,
+            qr_left: var_qrLeft,
             done: var_done,
         };
     }
@@ -3589,6 +3591,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SignInStepDto {
             self.code.into_into_dart().into_dart(),
             self.password.into_into_dart().into_dart(),
             self.qr_link.into_into_dart().into_dart(),
+            self.qr_left.into_into_dart().into_dart(),
             self.done.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -4379,6 +4382,7 @@ impl SseEncode for crate::api::types::SignInStepDto {
         <Option<crate::api::types::CodeStepDto>>::sse_encode(self.code, serializer);
         <Option<crate::api::types::PasswordStepDto>>::sse_encode(self.password, serializer);
         <Option<String>>::sse_encode(self.qr_link, serializer);
+        <Option<u32>>::sse_encode(self.qr_left, serializer);
         <Option<crate::api::types::UserDto>>::sse_encode(self.done, serializer);
     }
 }

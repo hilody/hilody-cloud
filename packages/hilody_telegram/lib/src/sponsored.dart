@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'connection_pool.dart';
@@ -153,6 +155,16 @@ base mixin AccountSponsored on TelegramProvider {
         (c) => c.part(file, offset, limit),
       ),
     );
+  });
+
+  /// The small still picture of [TgAdMedia.file], a video's too. Null when
+  /// Telegram has none.
+  Future<Result<Uint8List?, SourceError>> sponsoredThumbnail(
+    TgFile file, {
+    required CancelToken cancel,
+  }) => TelegramProvider.result(() async {
+    await abortable(cancel, connection());
+    return call(_priority, cancel, (c) => c.thumbnail(file));
   });
 
   /// One request for all who ask within [_kept], an empty answer included. A

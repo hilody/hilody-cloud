@@ -432,6 +432,28 @@ final class TelegramConnection {
     });
   }
 
+  /// Writes what the keyring lacks now, and completes once it has taken every
+  /// change made before this call. Fails when it refuses; the next call tries
+  /// again.
+  Future<void> saved() async {
+    final saved = _pool._logins[_key];
+    if (saved == null || _store == null) return;
+    final version = saved.version;
+    // Signed out meanwhile: there is nothing left to keep.
+    while (saved.written < version && _pool._logins[_key] == saved) {
+      final tried = saved.version;
+      _write();
+      await saved.writes;
+      // A change made meanwhile takes the turn of the write: go again.
+      if (saved.written < version && saved.version == tried) {
+        throw const SourceError(
+          SourceErrorKind.unreachable,
+          loginStoreUnavailable: true,
+        );
+      }
+    }
+  }
+
   /// No new user gets this connection; the ones it has get [failure].
   void _fail(TelegramFailure failure) {
     _dead ??= failure;
