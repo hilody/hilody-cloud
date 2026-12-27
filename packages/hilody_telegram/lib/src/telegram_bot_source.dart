@@ -12,7 +12,11 @@ final class TelegramBotSource extends TelegramCloudSource {
     super.clientFactory, {
     required this.ownerFolderName,
     super.schedule,
+    this.now = DateTime.now,
   });
+
+  /// The clock by which a scan walks a chat again.
+  final DateTime Function() now;
 
   /// "Songs sent to the bot", in the words of the app.
   final String Function() ownerFolderName;
@@ -21,8 +25,19 @@ final class TelegramBotSource extends TelegramCloudSource {
   String get kind => TelegramKind.bot;
 
   @override
+  CloudSourceTraits get traits => const CloudSourceTraits(
+    browseView: CloudBrowseView.folder,
+    savesCollections: false,
+    scansIntoLibrary: true,
+    hasFileNames: true,
+    refreshesSongs: false,
+    loginInKeyring: true,
+    songsDirectlyInFolder: true,
+  );
+
+  @override
   TelegramBotProvider open(CloudOpenRequest request) =>
-      TelegramBotProvider(pool, request, ownerFolderName);
+      TelegramBotProvider(pool, request, ownerFolderName, now);
 
   @override
   TelegramBotBrowse? browse(StorageProvider provider, String accountUid) =>

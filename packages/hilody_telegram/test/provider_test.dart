@@ -362,7 +362,7 @@ void main() {
     }
   });
 
-  test('the two sources differ by their kind only', () {
+  test('the two sources differ by their kind and what they scan', () {
     final account = TelegramSource(rig.telegram.client);
     expect(rig.source.kind, 'telegram_bot');
     expect(account.kind, 'telegram');
@@ -370,7 +370,10 @@ void main() {
       expect(unwrap2(source.normalizeRoot('anything')), '');
       expect(source.sameServer('a', 'b'), isTrue);
       expect(source.traits.loginInKeyring, isTrue);
-      expect(source.traits.scansIntoLibrary, isFalse);
+      // Only a bot is scanned so far, and the two go together.
+      final scans = source.kind == 'telegram_bot';
+      expect(source.traits.scansIntoLibrary, scans);
+      expect(source.traits.songsDirectlyInFolder, scans);
     }
   });
 

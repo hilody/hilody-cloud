@@ -1,6 +1,7 @@
 import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'bot_read.dart';
+import 'bot_scan.dart';
 import 'connection_pool.dart';
 import 'file_name.dart';
 import 'locator.dart';
@@ -17,8 +18,11 @@ const _maxAsks = 5;
 const _sweep = 200;
 
 /// The opening of a bot account.
-final class TelegramBotProvider extends TelegramProvider {
-  TelegramBotProvider(super.pool, super.request, this._ownerName);
+final class TelegramBotProvider extends TelegramProvider with BotScan {
+  TelegramBotProvider(super.pool, super.request, this._ownerName, this.now);
+
+  @override
+  final DateTime Function() now;
 
   /// The name of the folder of the songs sent to the bot, in the app's words.
   final String Function() _ownerName;
@@ -183,6 +187,8 @@ final class TelegramBotBrowse implements FolderCloudBrowse {
             accountUid: _accountUid,
             locator: locator,
             relPath: '',
+            // As a scan has it, so that the two name one song.
+            revision: encodeRemoteRevision(remoteEntry(file, locator)),
             sizeBytes: file.size,
             sidecarsListed: true,
           ),
