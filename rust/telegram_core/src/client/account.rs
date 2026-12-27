@@ -249,6 +249,20 @@ impl Client {
             let rules = self
                 .rules(convert::has_restriction(&page.chats, &[]))
                 .await?;
+            // A group we were put out of answers a question about it alone with
+            // an error, so only the list tells of it. One we are back in is
+            // listed normally again, and cleared below.
+            {
+                let mut forbidden = locked(&self.forbidden);
+                for chat in &page.chats {
+                    let (kind, id) = match chat {
+                        tl::enums::Chat::Forbidden(c) => (ChatKind::Group, c.id),
+                        tl::enums::Chat::ChannelForbidden(c) => (ChatKind::Channel, c.id),
+                        _ => continue,
+                    };
+                    forbidden.insert(ChatId { kind, id });
+                }
+            }
             let mut chats = Vec::new();
             let mut new = false;
             for dialog in &page.dialogs {

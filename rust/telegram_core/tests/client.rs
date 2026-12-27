@@ -679,6 +679,85 @@ async fn a_forbidden_chat_is_not_found_and_a_forbidden_message_is_marked() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_group_the_list_shows_as_forbidden_is_gone_until_it_is_listed_again() {
+    let shut_group = tl::types::ChatForbidden {
+        id: 3,
+        title: "Secret group".into(),
+    };
+    let shut_channel = tl::types::ChannelForbidden {
+        broadcast: true,
+        megagroup: false,
+        monoforum: false,
+        id: 4,
+        access_hash: 40,
+        title: "Secret chat name".into(),
+        until_date: None,
+    };
+    let mut restricted_channel = channel(2, true);
+    restricted_channel.restriction_reason = restricted("all", "terms");
+    let peers = || {
+        [
+            group_peer(3),
+            channel_peer(4),
+            channel_peer(2),
+            group_peer(9),
+        ]
+        .into_iter()
+        .map(|peer| dialog(peer, 1, None))
+        .collect()
+    };
+    let server = Server::new();
+    server.on(APP_CONFIG, ignored("sensitive"));
+    server.on(PEERS, rpc_error("PEER_ID_INVALID"));
+    server.on(PEERS, peer_dialogs(Vec::new(), Vec::new()));
+    server.on(SEARCH, answer(Vec::new(), Vec::new()));
+    let listed = |three: tl::enums::Chat, four: tl::enums::Chat| {
+        let chats = vec![
+            three,
+            four,
+            restricted_channel.clone().into(),
+            group(9).into(),
+        ];
+        dialogs(peers(), chats)
+    };
+    server.on(DIALOGS, listed(shut_group.into(), shut_channel.into()));
+    server.on(DIALOGS, listed(group(3).into(), channel(4, true).into()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let (three, nine) = (id(ChatKind::Group, 3), id(ChatKind::Group, 9));
+    assert_eq!(
+        kind(client.marks(&[three]).await),
+        Some(FailureKind::ChatUnknown)
+    );
+
+    let page = client.chats(None).await.unwrap();
+    assert_eq!(ids(&page), [2, 9]);
+    let (two, four) = (id(ChatKind::Channel, 2), known(&client, 4));
+    for gone in [three, four, two] {
+        let marks = client.marks(&[gone]).await;
+        assert_eq!(kind(marks), Some(FailureKind::NotFound));
+        let files = client.files(gone, TgFilter::Music, None, 100).await;
+        assert_eq!(kind(files), Some(FailureKind::NotFound));
+        let before = client.files_before(gone, 4).await;
+        assert_eq!(kind(before), Some(FailureKind::NotFound));
+        let file = client.file(gone, 2).await;
+        assert_eq!(kind(file), Some(FailureKind::NotFound));
+    }
+    assert_eq!((server.count(PEERS), server.count(SEARCH)), (1, 0));
+    assert!(client.marks(&[nine]).await.is_ok());
+
+    // Invited back, on the same connection.
+    let page = client.chats(None).await.unwrap();
+    assert_eq!(ids(&page), [3, 4, 2, 9]);
+    for back in [three, four] {
+        assert!(client.marks(&[back]).await.is_ok());
+        let files = client.files(back, TgFilter::Music, None, 100).await;
+        assert!(files.is_ok());
+    }
+    let marks = client.marks(&[two]).await;
+    assert_eq!(kind(marks), Some(FailureKind::NotFound));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_bot_reads_by_id_only_what_is_the_chat_s_own() {
     let server = Server::new();
     let messages = vec![
