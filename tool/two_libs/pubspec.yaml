@@ -1,0 +1,7 @@
+name: two_libs
+description: Loads two flutter_rust_bridge libraries into one Dart process.
+publish_to: none
+environment:
+  sdk: ^3.9.2
+dependencies:
+  flutter_rust_bridge: 2.13.0

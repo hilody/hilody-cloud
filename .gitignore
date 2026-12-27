@@ -25,3 +25,10 @@
 
 # Local dependency overrides
 pubspec_overrides.yaml
+
+# Telegram: secrets, session files and probe output never enter the repository
+*.env
+session*
+!session.rs
+out/
+target/

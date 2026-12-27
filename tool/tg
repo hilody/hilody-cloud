@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# The release build of the probe, run from the repository root so that downloads
+# land in out/.
+cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+exec rust/target/release/tg_probe "$@"
