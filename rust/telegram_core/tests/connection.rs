@@ -634,3 +634,12 @@ async fn a_failed_sign_in_leaves_no_socket_behind() {
     assert!(open().is_ok(), "the file is still locked");
     assert!(path.exists(), "a session that was there is kept");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connection_shut_down_never_connects_again() {
+    let relay = Relay::start();
+    let connection = Connection::new(session_on(&relay).await, 1, QUICK);
+    connection.shutdown().await;
+    assert_eq!(config(&connection, None).await, Err(TgError::Closed));
+    assert_eq!(relay.total(), 0);
+}

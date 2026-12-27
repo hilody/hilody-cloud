@@ -30,6 +30,7 @@ use crate::error::TgError;
 use crate::files::SessionLock;
 use crate::methods::{is_allowed, is_sign_in, may_resend};
 use crate::session::TgSession;
+use crate::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -233,6 +234,8 @@ pub struct Connection {
     opened: AtomicU64,
     /// Counts `close` calls: a request never reopens what was closed under it.
     closes: AtomicU64,
+    /// Set for good by `shutdown`.
+    dead: AtomicBool,
     /// Set to count the updates of the pools, a probe's measurement.
     counter: Option<Arc<Pushed>>,
     login: Arc<LoginToken>,
@@ -248,6 +251,7 @@ impl Connection {
             slots: Mutex::default(),
             opened: AtomicU64::new(0),
             closes: AtomicU64::new(0),
+            dead: AtomicBool::new(false),
             counter: None,
             login: Arc::default(),
         }
@@ -272,6 +276,10 @@ impl Connection {
             .set_home_dc_id(dc)
             .await
             .map_err(|_| TgError::SessionStore)
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.session.kind()
     }
 
     /// The datacenter of the account, where requests go unless told otherwise.
@@ -303,6 +311,7 @@ impl Connection {
         let closes = self.closes.load(Ordering::SeqCst);
         let deadline = Instant::now() + self.limits.total;
         let mut timed_out = false;
+        let mut rebuilt = false;
         loop {
             let Ok(acquired) = timeout_at(deadline, self.acquire(dc, closes)).await else {
                 return Err(TgError::Timeout);
@@ -325,6 +334,14 @@ impl Connection {
                         )
                     {
                         continue;
+                    }
+                    // The runner of this pool died, a panic in the library: its
+                    // connection is broken. The next pool waits for this one.
+                    if dropped && resend && !rebuilt && Instant::now() < deadline {
+                        rebuilt = true;
+                        if timeout_at(deadline, self.discard(dc, pool)).await == Ok(true) {
+                            continue;
+                        }
                     }
                     let error = TgError::from_invocation(error, dc == home);
                     // After a network error the pool may still hold the dead
@@ -361,6 +378,12 @@ impl Connection {
             // sockets too.
             let _ = closing.await;
         }
+    }
+
+    /// [`close`](Self::close) for good: no later request connects again.
+    pub async fn shutdown(&self) {
+        self.dead.store(true, Ordering::SeqCst);
+        self.close().await;
     }
 
     /// Starts closing the pool of every datacenter but `spare`. The tasks finish
@@ -403,7 +426,7 @@ impl Connection {
     async fn acquire(&self, dc: i32, closes: u64) -> Result<(u64, SenderPoolFatHandle), TgError> {
         let slot = self.slot(dc);
         let mut slot = slot.lock().await;
-        if self.closes.load(Ordering::SeqCst) != closes {
+        if self.dead.load(Ordering::SeqCst) || self.closes.load(Ordering::SeqCst) != closes {
             return Err(TgError::Closed);
         }
         // A runner that ended by itself panicked: clear it before the next one.
