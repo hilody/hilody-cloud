@@ -56,8 +56,8 @@ void main() {
     await connect();
     final hold = Completer<void>();
     rig.telegram.holds['messagesById'] = hold.future;
-    // The highest first, so that its block holds all the others.
-    final reads = [for (var id = 100; id > 0; id--) read(id)];
+    // The app reads them oldest first.
+    final reads = [for (var id = 1; id <= 100; id++) read(id)];
     await pump();
     hold.complete();
     for (final opened in await Future.wait(reads)) {
@@ -89,6 +89,30 @@ void main() {
     await drain(await read(5, priority: SourcePriority.playback));
     expect(rig.telegram.count('file'), 1);
     expect(rig.telegram.count('messagesById'), 0);
+  });
+
+  test('an id left without an answer is not a lost track', () async {
+    song(1);
+    song(2);
+    rig.telegram.unanswered.add(1);
+    await drain(await read(1));
+    expect(rig.telegram.count('file'), 1);
+  });
+
+  test('a scan that waited for its pace still lets playing first', () async {
+    song(5);
+    await drain(await read(5));
+    final scan = read(105);
+    await pump();
+    final hold = Completer<void>();
+    rig.telegram.holds['file'] = hold.future;
+    final play = read(1, priority: SourcePriority.playback);
+    await rig.time.pass(const Duration(milliseconds: 500));
+    expect(rig.telegram.count('messagesById'), 1);
+    hold.complete();
+    await play;
+    await scan;
+    expect(rig.telegram.count('messagesById'), 2);
   });
 
   test('a message that is gone is told as a lost track', () async {

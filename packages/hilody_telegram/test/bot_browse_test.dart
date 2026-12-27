@@ -583,21 +583,24 @@ void main() {
     });
   });
 
-  test('a scan adds the folders the list lacks, and one owner only', () async {
-    rig.telegram.join(other, 'Fake group', forum: true);
-    final opened = provider as RemoteScanProvider;
-    // After a new sign-in nothing is known.
-    for (final key in ['u43', 'c7', 'c8.3', 'u42']) {
-      final probe = opened.probe(key, cancel: cancel);
-      // A scan asks 500 ms apart.
-      await rig.time.pass(const Duration(milliseconds: 500));
-      unwrap(await probe);
-    }
-    expect(await kept(), {
-      'owner': 43,
-      'chats': {'u43': 0, 'c7': 0, 'c8.3': 0},
-    });
-  });
+  test(
+    'a scan adds the folders the list lacks, and guesses no owner',
+    () async {
+      rig.telegram.join(other, 'Fake group', forum: true);
+      final opened = provider as RemoteScanProvider;
+      // After a new sign-in nothing is known.
+      for (final key in ['u43', 'c7', 'c8.3', 'u42']) {
+        final probe = opened.probe(key, cancel: cancel);
+        // A scan asks 500 ms apart.
+        await rig.time.pass(const Duration(milliseconds: 500));
+        unwrap(await probe);
+      }
+      expect(await kept(), {
+        'owner': null,
+        'chats': {'c7': 0, 'c8.3': 0},
+      });
+    },
+  );
 
   test('a bot never calls what only an account does', () async {
     rig.telegram.bots['1:${'a' * 30}'] = 1111;

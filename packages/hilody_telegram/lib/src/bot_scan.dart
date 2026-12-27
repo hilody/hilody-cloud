@@ -84,6 +84,10 @@ final class _Node {
   /// The last walk was resumed: it could not tell what had been removed.
   bool owed = false;
 
+  /// The songs of the last whole walk, and the messages the log said were
+  /// removed since: a later walk through the log lists no fewer.
+  int songs = 0, removed = 0;
+
   bool get flagged => pending || owed || state == 'bad';
   TgMark get mark => TgMark(pts, qts: qts, date: date);
 
@@ -107,7 +111,9 @@ final class _Node {
         ..top = json['top']! as int
         ..had = json['had']! as bool
         ..pending = json['pending']! as bool
-        ..owed = json['owed']! as bool;
+        ..owed = json['owed']! as bool
+        ..songs = json['songs']! as int
+        ..removed = json['removed']! as int;
     } catch (_) {
       // Walked again.
       return null;
@@ -126,6 +132,8 @@ final class _Node {
     'had': had,
     'pending': pending,
     'owed': owed,
+    'songs': songs,
+    'removed': removed,
   });
 }
 
@@ -146,6 +154,12 @@ final class _Folder {
   bool gone = false;
   bool unanswered = false;
 
+  /// Where the log had been read to before this walk.
+  int from = 1;
+
+  /// The log left out songs without a word of their removal.
+  bool get short => listed.length + node.removed < node.songs;
+
   ScanNode get scanNode => ScanNode(key: key, gen: 0, etag: node.encode());
 }
 
@@ -160,11 +174,15 @@ base mixin BotScan on TelegramProvider
   /// Where each chat stands, asked once a pass.
   final _marks = <TgChatId, TgMark>{};
 
+  /// The private chats of a pass while no owner is known.
+  final _private = <TgChatId>{};
+
   @override
   void beginScan(ScanCapabilities? stored, {required bool full}) {
     // [full] is also set for as long as one folder lacks a checkpoint, so it
     // cannot mean that every chat is to be walked.
     _marks.clear();
+    _private.clear();
   }
 
   @override
@@ -203,7 +221,9 @@ base mixin BotScan on TelegramProvider
     final held = await abortable(cancel, connection());
     // A new sign-in starts with an empty list: the library rebuilds it.
     held.editBot((bot) => bot.withFolder(folderKey));
-    if (_strange(held, chat)) {
+    if (held.bot.owner == null) {
+      if (chat.kind == TgChatKind.user) _private.add(chat);
+    } else if (_strange(held, chat)) {
       return const ScanProbe(caps: _caps, rootEtag: _unread);
     }
     final mark = await _mark(held, chat, cancel);
@@ -241,6 +261,11 @@ base mixin BotScan on TelegramProvider
     required bool covering,
   }) async* {
     final held = await abortable(cancel, connection());
+    // After a new sign-in. With two, one is of an earlier owner: neither is
+    // read until the owner presses Start again.
+    if (held.bot.owner == null && _private.length == 1) {
+      held.editBot((bot) => bot.withOwner(_private.single.id, 0));
+    }
     final certified = <String>{};
     final cursors = <String, FolderCursor>{};
     final ended = <ScanNode>[];
@@ -266,10 +291,13 @@ base mixin BotScan on TelegramProvider
     }
 
     void walkAgain(_Folder folder) {
+      final from = folder.node.pts;
       folder.node = _Node(now())
         ..had = folder.node.had
-        ..top = folder.node.top;
-      walk(folder);
+        ..top = folder.node.top
+        ..songs = folder.node.songs
+        ..removed = folder.node.removed;
+      walk(folder..from = from);
     }
 
     for (final key in scope.keys) {
@@ -309,15 +337,22 @@ base mixin BotScan on TelegramProvider
               tooLong = true;
               break;
             }
-            final files = [...page.files];
             if (node.sweep) {
-              files.addAll(await _between(held, folder, page.files, cancel));
+              await for (final batch in _between(
+                held,
+                folder,
+                page.files,
+                cancel,
+              )) {
+                yield batch;
+              }
             }
-            final entries = _take(held, [folder], files);
+            final entries = _take(held, [folder], page.files);
             for (final id in page.deleted) {
               held.files.remove((chat, id));
             }
             if (page.deleted.isNotEmpty) node.pending = true;
+            node.removed += page.deleted.length;
             node
               ..mark = page.next
               ..had = node.had || folder.listed.isNotEmpty;
@@ -325,7 +360,7 @@ base mixin BotScan on TelegramProvider
           }
         }
       } on TelegramFailure catch (failure) {
-        if (failure.kind != TelegramFailureKind.notFound) rethrow;
+        if (!_ofChat(failure)) rethrow;
         node.state = 'bad';
         ended.add(folder.scanNode);
         checkpoint(folder);
@@ -362,7 +397,7 @@ base mixin BotScan on TelegramProvider
           }
         }
       } on TelegramFailure catch (failure) {
-        if (failure.kind != TelegramFailureKind.notFound) rethrow;
+        if (!_ofChat(failure)) rethrow;
         for (final folder in group) {
           folder.gone = true;
         }
@@ -384,6 +419,11 @@ base mixin BotScan on TelegramProvider
       // A walk that lists nothing marks nothing either: it may only keep.
       if (good) {
         final whole = !folder.resumed && folder.listed.isNotEmpty;
+        if (whole) {
+          node
+            ..songs = folder.listed.length
+            ..removed = 0;
+        }
         if (whole || await retained(folder.key)) certified.add(folder.key);
       }
       ended.add(folder.scanNode);
@@ -395,6 +435,12 @@ base mixin BotScan on TelegramProvider
       completeScope: certified.isEmpty ? null : LibraryFolders(certified),
     );
   }
+
+  /// A failure that ends one chat and leaves the others: the bot no longer sees
+  /// it, or an answer about it cannot be read.
+  static bool _ofChat(TelegramFailure failure) =>
+      failure.kind == TelegramFailureKind.notFound ||
+      failure.kind == TelegramFailureKind.protocol;
 
   /// One walk for the folders of one chat that stand at the same place.
   Stream<ScanBatch> _walk(
@@ -427,6 +473,13 @@ base mixin BotScan on TelegramProvider
           if (page.deleted.any(folder.listed.contains)) {
             folder.node.pending = true;
           }
+          if (page.next.pts > folder.from) {
+            folder.node.removed += page.deleted.length;
+          }
+          // It ended before the place the chat was at when the pass began.
+          if (page.done && page.next.pts < (_marks[chat]?.pts ?? 0)) {
+            folder.unanswered = true;
+          }
           folder.node
             ..mark = page.next
             ..had = folder.node.had || folder.listed.isNotEmpty;
@@ -434,10 +487,23 @@ base mixin BotScan on TelegramProvider
         yield batch(entries);
       }
     }
-    if (!sweep) return;
+    if (!sweep && !group.any((folder) => !folder.resumed && folder.short)) {
+      return;
+    }
 
-    Future<TgIdPage> ask(List<int> ids) =>
-        _ask(held, cancel, (c) => c.messagesById(chat, ids));
+    Future<TgIdPage> ask(List<int> ids) async {
+      final page = await _ask(held, cancel, (c) => c.messagesById(chat, ids));
+      // Kept at once: cut short, the search for the top goes on from here.
+      for (final folder in group) {
+        held.editBot(
+          (bot) => bot.chats.containsKey(folder.key)
+              ? bot.withChat(folder.key, page.top)
+              : bot,
+        );
+      }
+      return page;
+    }
+
     var high = start.low;
     if (high == null) {
       // Taken before the walk, so that nothing posted during it is lost.
@@ -457,7 +523,6 @@ base mixin BotScan on TelegramProvider
           ..mark = mark
           ..top = high
           ..low = high;
-        held.editBot((bot) => bot.withChat(folder.key, folder.node.top));
       }
       yield batch(const []);
     }
@@ -512,36 +577,35 @@ base mixin BotScan on TelegramProvider
   }
 
   /// A sweep may have stopped below the real top: what lies between it and a
-  /// newer post is asked for.
-  Future<List<TgFile>> _between(
+  /// newer post is asked for, upwards, so that a rate limit does not start it
+  /// over.
+  Stream<ScanBatch> _between(
     TelegramConnection held,
     _Folder folder,
     List<TgFile> added,
     CancelToken cancel,
-  ) async {
+  ) async* {
+    final node = folder.node;
     var newest = 0;
     for (final file in added) {
       if (file.chat == folder.chat) newest = max(newest, file.message);
     }
-    final files = <TgFile>[];
-    var high = newest - 1;
-    while (high > folder.node.top) {
-      final ids = [
-        for (var id = high; id > max(folder.node.top, high - idBatch); id--) id,
-      ];
+    while (node.top < newest - 1) {
+      final ids = idsBelow(min(newest - 1, node.top + idBatch))
+        ..removeWhere((id) => id <= node.top);
       final page = await _ask(
         held,
         cancel,
         (c) => c.messagesById(folder.chat, ids),
       );
-      files.addAll(page.files);
-      high = ids.last - 1;
+      final entries = _take(held, [folder], page.files);
+      node.top = ids.first;
+      yield ScanBatch(entries: entries, nodes: [folder.scanNode]);
     }
-    return files;
   }
 
-  /// Reading tags takes the messages below with it, 100 in one request shared
-  /// by every read that waits for one of them.
+  /// Reading tags takes a whole hundred of messages in one request, shared by
+  /// every read that waits for one of them, in whatever order they come.
   @override
   Future<TgFile?> readMessage(
     TelegramConnection held,
@@ -554,34 +618,25 @@ base mixin BotScan on TelegramProvider
       return super.readMessage(held, at, priority, cancel);
     }
     final (chat, message) = at;
-    var running = held.loading.entries
-        .where(
-          (e) =>
-              e.key.$1 == chat &&
-              message <= e.key.$2 &&
-              message > e.key.$2 - idBatch,
-        )
-        .firstOrNull
-        ?.value;
-    if (running == null) {
-      running = held.loading[at] = () async {
-        try {
-          // Others wait for it too, so no caller can cancel it.
-          final page = await _ask(
-            held,
-            CancelToken(),
-            (c) => c.messagesById(chat, idsBelow(message)),
-          );
-          for (final file in page.files) {
-            if (file.chat == chat) held.files[(chat, file.message)] = file;
-          }
-        } finally {
-          held.loading.remove(at);
+    final block = (chat, ((message - 1) ~/ idBatch + 1) * idBatch);
+    final running = held.loading[block] ??= () async {
+      try {
+        // Others wait for it too, so no caller can cancel it.
+        final page = await _ask(
+          held,
+          CancelToken(),
+          (c) => c.messagesById(chat, idsBelow(block.$2)),
+        );
+        for (final file in page.files) {
+          if (file.chat == chat) held.files[(chat, file.message)] = file;
         }
-      }();
-      running.ignore();
-    }
+      } finally {
+        held.loading.remove(block);
+      }
+    }()..ignore();
     await abortable(cancel, running);
-    return held.files[at];
+    // Asked for alone before it is called gone: an answer may lack ids.
+    return held.files[at] ??
+        await super.readMessage(held, at, priority, cancel);
   }
 }

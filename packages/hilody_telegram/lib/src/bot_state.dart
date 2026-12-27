@@ -45,15 +45,15 @@ final class BotState {
     return next.withChat(next.ownerFolder!, top);
   }
 
-  /// With the library folder [key], which a new sign-in does not list yet. A
-  /// private chat is the owner only when none is known: it may be the folder of
-  /// an earlier one. A key of another shape is left out.
+  /// With the library folder [key], which a new sign-in does not list yet. The
+  /// private chat of another person, or of nobody known as the owner, and a key
+  /// of another shape are left out.
   BotState withFolder(String key) {
     final parsed = parseFolderKey(key);
     if (parsed == null || chats.containsKey(key)) return this;
     final (chat, _) = parsed;
     if (chat.kind != TgChatKind.user) return withChat(key, 0);
-    return owner == null || owner == chat.id ? withOwner(chat.id, 0) : this;
+    return owner == chat.id ? withOwner(chat.id, 0) : this;
   }
 
   /// Without [key]. The owner's chat stays, with or without a folder of its own.

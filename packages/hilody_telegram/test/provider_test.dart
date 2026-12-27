@@ -231,7 +231,8 @@ void main() {
   });
 
   test('playback goes ahead of a scan, and scans go one by one', () async {
-    for (final message in [6, 7]) {
+    // In two blocks, so that the scans ask twice.
+    for (final message in [6, 107]) {
       rig.post(song, message: message);
     }
     rig.telegram.join(channel, 'Fake channel');
@@ -244,7 +245,7 @@ void main() {
     Future<void> scan(int message) =>
         ask(at: 'c7/$message/a.mp3', end: 9, priority: SourcePriority.scan);
     final first = scan(6);
-    final second = scan(7);
+    final second = scan(107);
     await pump();
     expect(
       rig.telegram.count('messagesById'),

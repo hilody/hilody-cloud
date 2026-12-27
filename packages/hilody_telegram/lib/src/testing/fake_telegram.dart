@@ -96,6 +96,11 @@ final class FakeTelegram {
   final logTooLong = <TgChatId>{};
   static const logPage = 100;
 
+  /// Logs that leave out this many of their first entries, and that end this
+  /// many before the place `mark` tells, without saying so.
+  final logShort = <TgChatId, int>{};
+  final logBehind = <TgChatId, int>{};
+
   /// Asks by id the bot may make before it is told to wait.
   /// The allowance comes back [idWait] seconds after it ran out.
   int idAsks = 10;
@@ -444,6 +449,7 @@ final class FakeTelegramClient implements TelegramClient {
     final files = <TgFile>[];
     var top = 0;
     for (final id in ids) {
+      if (_server.unanswered.contains(id)) continue;
       final file = _server._files[(chat, id)]?.$1;
       if (file != null) files.add(_copy(file));
       // Private chats share one row of ids.
@@ -487,9 +493,13 @@ final class FakeTelegramClient implements TelegramClient {
     if (_server.logTooLong.contains(chat)) {
       return TgChanges(next: TgMark(log.length + 1), tooLong: true);
     }
-    final from = min(since.pts - 1, log.length);
-    final to = min(from + FakeTelegram.logPage, log.length);
-    final page = log.sublist(from, to);
+    final end = max(0, log.length - (_server.logBehind[chat] ?? 0));
+    final from = min(since.pts - 1, end);
+    final to = min(from + FakeTelegram.logPage, end);
+    final page = log.sublist(
+      min(to, max(from, _server.logShort[chat] ?? 0)),
+      to,
+    );
     return TgChanges(
       files: [
         for (final entry in page)
@@ -502,7 +512,7 @@ final class FakeTelegramClient implements TelegramClient {
           if (entry.deleted) entry.message,
       ],
       next: TgMark(to + 1),
-      done: to == log.length,
+      done: to == end,
     );
   }
 
