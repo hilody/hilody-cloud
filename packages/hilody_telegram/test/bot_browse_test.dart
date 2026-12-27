@@ -139,6 +139,9 @@ void main() {
         [for (final t in found.topics) (t.folderKey, t.name)],
         [('c8.1', 'Fake group – General'), ('c8.3', 'Fake group – Rock')],
       );
+      // The group and the topic are told apart: either may hold a dash.
+      expect(found.group, 'Fake group');
+      expect([for (final t in found.topics) t.topic], ['General', 'Rock']);
       expect(found.selected, 'c8.3');
       expect(rig.telegram.count('changes'), 2);
       expect(await kept(), isNull);
@@ -188,7 +191,7 @@ void main() {
       final found = unwrap(
         await links().addChannel(
           't.me/c/8/151',
-          onRead: (_, _) {
+          onRead: (_, _, _) {
             if (changed) return;
             changed = true;
             song(1, chat: other, name: 'edited.mp3');
@@ -211,15 +214,16 @@ void main() {
         rig.telegram.say(other, id);
       }
       song(151, chat: other, topic: 3);
-      final read = <(int, int)>[];
+      final read = <(String, int, int)>[];
       unwrap(
         await links().addChannel(
           't.me/c/8/151',
-          onRead: (messages, songs) => read.add((messages, songs)),
+          onRead: (group, messages, songs) =>
+              read.add((group, messages, songs)),
           cancel: cancel,
         ),
       );
-      expect(read, [(100, 1), (151, 2)]);
+      expect(read, [('Fake group', 100, 1), ('Fake group', 151, 2)]);
     });
 
     test('a failure while reading a group is not one of the link', () async {
