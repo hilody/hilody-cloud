@@ -1,0 +1,535 @@
+//! Reading chats and messages, one request a call.
+
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use grammers_tl_types as tl;
+use grammers_tl_types::functions as f;
+use serde::{Deserialize, Serialize};
+
+use super::convert::{self, Facts, Rules};
+use super::types::{ChatId, ChatKind, TgChatPage, TgFile, TgFilter, TgFilterPage};
+use super::{locked, Client, Failure, FailureKind};
+use crate::chats::{date_of, dialogs, offset_peer, place, Paced, Skipped};
+use crate::error::TgError;
+use crate::Kind;
+
+/// Chats in one request for marks, and messages in one page.
+const MOST: usize = 100;
+
+/// Chat listings remembered: a browsed one and those of scans may run at once.
+const LISTINGS: usize = 8;
+
+/// What one chat listing has seen, and on which of its pages first.
+#[derive(Default)]
+pub(super) struct Listed {
+    chats: HashMap<(u8, i64), u32>,
+    offsets: HashMap<(i32, i32, i32, u8, i64), u32>,
+}
+
+/// Whether an earlier page than `page` had `key`. The same page asked for again
+/// answers the same.
+fn earlier<K: Eq + Hash>(seen: &mut HashMap<K, u32>, key: K, page: u32) -> bool {
+    *seen.entry(key).or_insert(page) < page
+}
+
+/// Where the next page of the chat list starts.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+struct Cursor {
+    /// Which listing, and which page of it.
+    listing: u64,
+    page: u32,
+    /// 0: the main list, 1: the archive.
+    folder: i32,
+    /// Set after the first page of a folder.
+    later: bool,
+    /// The first page once more: a chat with a new message moved above the
+    /// offsets meanwhile.
+    again: bool,
+    date: i32,
+    id: i32,
+    /// Its kind, id and access hash.
+    peer: Option<(u8, i64, i64)>,
+}
+
+impl Cursor {
+    fn next_folder(self) -> Option<Self> {
+        (self.folder == 0).then(|| Self {
+            folder: 1,
+            ..Self::default()
+        })
+    }
+
+    fn end_of_folder(self) -> Option<Self> {
+        if self.later && !self.again {
+            Some(Self {
+                folder: self.folder,
+                again: true,
+                ..Self::default()
+            })
+        } else {
+            self.next_folder()
+        }
+    }
+
+    fn request(&self) -> f::messages::GetDialogs {
+        let offset_peer = match self.peer {
+            None => tl::enums::InputPeer::Empty,
+            Some((0, user_id, access_hash)) => tl::types::InputPeerUser {
+                user_id,
+                access_hash,
+            }
+            .into(),
+            Some((1, chat_id, _)) => tl::types::InputPeerChat { chat_id }.into(),
+            Some((_, channel_id, access_hash)) => tl::types::InputPeerChannel {
+                channel_id,
+                access_hash,
+            }
+            .into(),
+        };
+        f::messages::GetDialogs {
+            // Pinned chats come with the first page and are out of date order.
+            exclude_pinned: self.later,
+            folder_id: Some(self.folder),
+            offset_date: self.date,
+            offset_id: self.id,
+            offset_peer,
+            limit: MOST as i32,
+            hash: 0,
+        }
+    }
+}
+
+fn named(peer: &tl::enums::InputPeer) -> Option<(u8, i64, i64)> {
+    match peer {
+        tl::enums::InputPeer::User(p) => Some((0, p.user_id, p.access_hash)),
+        tl::enums::InputPeer::Chat(p) => Some((1, p.chat_id, 0)),
+        tl::enums::InputPeer::Channel(p) => Some((2, p.channel_id, p.access_hash)),
+        _ => None,
+    }
+}
+
+pub(super) struct Messages {
+    pub messages: Vec<tl::enums::Message>,
+    pub chats: Vec<tl::enums::Chat>,
+    pub count: i32,
+    pub inexact: bool,
+}
+
+pub(super) fn opened(answer: tl::enums::messages::Messages) -> Result<Messages, TgError> {
+    use tl::enums::messages::Messages as M;
+    Ok(match answer {
+        // The whole result: no total is given because it is all here.
+        M::Messages(m) => Messages {
+            count: m.messages.len() as i32,
+            inexact: false,
+            messages: m.messages,
+            chats: m.chats,
+        },
+        M::Slice(m) => Messages {
+            count: m.count,
+            inexact: m.inexact,
+            messages: m.messages,
+            chats: m.chats,
+        },
+        M::ChannelMessages(m) => Messages {
+            count: m.count,
+            inexact: m.inexact,
+            messages: m.messages,
+            chats: m.chats,
+        },
+        M::NotModified(_) => return Err(TgError::Protocol),
+    })
+}
+
+pub(super) fn id_of(message: &tl::enums::Message) -> i32 {
+    match message {
+        tl::enums::Message::Empty(m) => m.id,
+        tl::enums::Message::Message(m) => m.id,
+        tl::enums::Message::Service(m) => m.id,
+    }
+}
+
+impl Client {
+    /// A number no other listing has, one of an earlier connection included.
+    fn new_listing(&self) -> u64 {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_micros() as u64);
+        let mut listed = locked(&self.listed);
+        let next = listed.keys().next_back().map_or(0, |last| last + 1);
+        let listing = next.max(now);
+        listed.insert(listing, Listed::default());
+        if listed.len() > LISTINGS {
+            listed.pop_first();
+        }
+        listing
+    }
+
+    fn seen<T>(&self, listing: u64, look: impl FnOnce(&mut Listed) -> T) -> T {
+        look(locked(&self.listed).entry(listing).or_default())
+    }
+
+    fn is_account(&self) -> bool {
+        locked(&self.link)
+            .as_ref()
+            .is_some_and(|link| link.connection.kind() == Kind::Account)
+    }
+
+    /// The rules of restrictions, read from the server only once one turns up.
+    pub(super) async fn rules(&self, needed: bool) -> Result<Rules, Failure> {
+        // A bot may not ask: our own platform is all it goes by.
+        if !needed || !self.is_account() {
+            return Ok(Rules::default());
+        }
+        let rules = self
+            .rules
+            .get_or_try_init(|| async {
+                let request = f::help::GetAppConfig { hash: 0 };
+                Ok::<_, TgError>(convert::rules(self.invoke(&request).await?))
+            })
+            .await
+            .map_err(|error| Failure::from(error).shared())?;
+        Ok(rules.clone())
+    }
+
+    /// What names `chat` in a request. An account needs the hash of a channel.
+    pub(super) fn peer(&self, chat: ChatId) -> Result<tl::enums::InputPeer, Failure> {
+        let account = self.is_account();
+        if account && locked(&self.forbidden).contains(&chat) {
+            return Err(Failure::of(FailureKind::NotFound));
+        }
+        Ok(match chat.kind {
+            ChatKind::User => {
+                // The only private chat an account reads is its own.
+                if account && locked(&self.me).is_some_and(|me| me != chat.id) {
+                    return Err(Failure::of(FailureKind::NotFound));
+                }
+                tl::enums::InputPeer::PeerSelf
+            }
+            ChatKind::Group => tl::types::InputPeerChat { chat_id: chat.id }.into(),
+            ChatKind::Channel => tl::types::InputPeerChannel {
+                channel_id: chat.id,
+                access_hash: match self.hash(chat) {
+                    Some(hash) => hash,
+                    None if !account => 0,
+                    None => return Err(Failure::of(FailureKind::ChatUnknown)),
+                },
+            }
+            .into(),
+        })
+    }
+
+    /// An account is told nothing of a chat it may not see here.
+    fn check(&self, chat: ChatId, facts: &Facts) -> Result<(), Failure> {
+        if !self.is_account() {
+            return Ok(());
+        }
+        if facts.restriction.is_some() {
+            locked(&self.forbidden).insert(chat);
+        } else if !facts.gone {
+            return Ok(());
+        }
+        Err(Failure::of(FailureKind::NotFound))
+    }
+
+    /// One page of the chats of the account; private chats are left out.
+    pub async fn chats(&self, token: Option<&str>) -> Result<TgChatPage, Failure> {
+        self.run(async {
+            let cursor = match token {
+                None => Cursor {
+                    listing: self.new_listing(),
+                    ..Cursor::default()
+                },
+                Some(token) => serde_json::from_str(token).map_err(|_| TgError::Protocol)?,
+            };
+            let request = cursor.request();
+            let page = dialogs(&mut Paced::new(self, Duration::ZERO), &request).await?;
+            let rules = self
+                .rules(convert::has_restriction(&page.chats, &[]))
+                .await?;
+            let mut chats = Vec::new();
+            let mut new = false;
+            for dialog in &page.dialogs {
+                let key = crate::chats::key(&dialog.peer);
+                if self.seen(cursor.listing, |l| earlier(&mut l.chats, key, cursor.page)) {
+                    continue;
+                }
+                new = true;
+                let found = place(
+                    &dialog.peer,
+                    &page.chats,
+                    dialog.top_message,
+                    &mut Skipped::default(),
+                );
+                // A basic group that moved on would show twice.
+                let Some(found) = found.filter(|found| !found.migrated) else {
+                    continue;
+                };
+                let id = convert::chat_id(&dialog.peer);
+                let chat = page.chats.iter().find_map(|chat| match chat {
+                    tl::enums::Chat::Channel(c)
+                        if id.kind == ChatKind::Channel && c.id == id.id =>
+                    {
+                        Some(convert::channel(&rules, c))
+                    }
+                    _ => None,
+                });
+                let chat = chat.unwrap_or(super::types::TgChat {
+                    id,
+                    title: found.title,
+                    forum: false,
+                    access_hash: 0,
+                    restriction: None,
+                    supergroup: false,
+                });
+                if id.kind == ChatKind::Channel {
+                    self.remember([(id, chat.access_hash)]);
+                }
+                let mut forbidden = locked(&self.forbidden);
+                if chat.restriction.is_some() {
+                    forbidden.insert(id);
+                } else {
+                    forbidden.remove(&id);
+                }
+                chats.push(chat);
+            }
+            let next = if cursor.again {
+                cursor.next_folder()
+            } else if page.empty || page.whole {
+                cursor.end_of_folder()
+            } else {
+                let offset = page
+                    .dialogs
+                    .iter()
+                    .rev()
+                    .filter(|d| !d.pinned)
+                    .find_map(|d| {
+                        let date = date_of(&page.messages, &d.peer, d.top_message)?;
+                        let peer = offset_peer(&d.peer, &page.chats, &page.users)?;
+                        Some((date, d.top_message, named(&peer)?))
+                    });
+                match offset {
+                    Some((date, id, peer)) => {
+                        // Going on would go round for ever, and stopping would
+                        // pass a cut list off as a whole one.
+                        let newer = cursor.date != 0 && date > cursor.date;
+                        let offset = (cursor.folder, date, id, peer.0, peer.1);
+                        let round = self.seen(cursor.listing, |l| {
+                            earlier(&mut l.offsets, offset, cursor.page)
+                        });
+                        if newer || round {
+                            return Err(TgError::Protocol.into());
+                        }
+                        Some(Cursor {
+                            later: true,
+                            date,
+                            id,
+                            peer: Some(peer),
+                            ..cursor
+                        })
+                    }
+                    // Chats without a message have no date.
+                    None if new => Some(Cursor {
+                        later: true,
+                        ..cursor
+                    }),
+                    None => cursor.end_of_folder(),
+                }
+            };
+            let next = match next {
+                Some(next) => {
+                    let next = Cursor {
+                        listing: cursor.listing,
+                        page: cursor.page + 1,
+                        ..next
+                    };
+                    Some(serde_json::to_string(&next).map_err(|_| TgError::Protocol)?)
+                }
+                None => None,
+            };
+            Ok(TgChatPage { chats, next })
+        })
+        .await
+        .map_err(Failure::shared)
+    }
+
+    /// A number that moves when a chat changes: the `pts` of a channel, the
+    /// newest message of the rest. One request for at most 100 chats; one
+    /// without a dialog is left out.
+    pub async fn marks(&self, chats: &[ChatId]) -> Result<HashMap<ChatId, i32>, Failure> {
+        self.run(async {
+            if chats.is_empty() {
+                return Ok(HashMap::new());
+            }
+            if chats.len() > MOST {
+                return Err(TgError::NotAllowed.into());
+            }
+            let mut peers = Vec::new();
+            for &chat in chats {
+                let peer = self.peer(chat)?;
+                peers.push(tl::types::InputDialogPeer { peer }.into());
+            }
+            let request = f::messages::GetPeerDialogs { peers };
+            let tl::enums::messages::PeerDialogs::Dialogs(found) = self.invoke(&request).await?;
+            let rules = self
+                .rules(convert::has_restriction(&found.chats, &[]))
+                .await?;
+            for &chat in chats {
+                self.check(chat, &convert::facts(&rules, &found.chats, chat))?;
+            }
+            Ok(found
+                .dialogs
+                .into_iter()
+                .filter_map(|dialog| {
+                    let tl::enums::Dialog::Dialog(d) = dialog else {
+                        return None;
+                    };
+                    let chat = convert::chat_id(&d.peer);
+                    let mark = match chat.kind {
+                        ChatKind::Channel => d.pts?,
+                        ChatKind::User | ChatKind::Group => d.top_message,
+                    };
+                    chats.contains(&chat).then_some((chat, mark))
+                })
+                .collect())
+        })
+        .await
+    }
+
+    /// One `messages.search`, newest first, of the messages older than `before`.
+    pub async fn files(
+        &self,
+        chat: ChatId,
+        filter: TgFilter,
+        before: Option<i32>,
+        limit: i32,
+    ) -> Result<TgFilterPage, Failure> {
+        self.run(async {
+            let request = f::messages::Search {
+                peer: self.peer(chat)?,
+                q: String::new(),
+                from_id: None,
+                saved_peer_id: None,
+                saved_reaction: None,
+                top_msg_id: None,
+                filter: match filter {
+                    TgFilter::Music => tl::enums::MessagesFilter::InputMessagesFilterMusic,
+                    TgFilter::Document => tl::enums::MessagesFilter::InputMessagesFilterDocument,
+                },
+                min_date: 0,
+                max_date: 0,
+                offset_id: before.unwrap_or(0),
+                add_offset: 0,
+                limit: limit.clamp(1, MOST as i32),
+                max_id: 0,
+                min_id: 0,
+                hash: 0,
+            };
+            let found = opened(self.invoke(&request).await?)?;
+            // A page that does not move down would be asked for again and again.
+            if before.is_some_and(|before| found.messages.iter().any(|m| id_of(m) >= before)) {
+                return Err(TgError::Protocol.into());
+            }
+            let rules = self
+                .rules(convert::has_restriction(&found.chats, &found.messages))
+                .await?;
+            let facts = convert::facts(&rules, &found.chats, chat);
+            self.check(chat, &facts)?;
+            Ok(TgFilterPage {
+                ids: found.messages.iter().map(id_of).collect(),
+                files: found
+                    .messages
+                    .iter()
+                    .filter_map(|m| convert::file(&rules, &facts, m))
+                    .collect(),
+                count: found.count,
+                inexact: found.inexact,
+                empty: found
+                    .messages
+                    .iter()
+                    .any(|m| matches!(m, tl::enums::Message::Empty(_))),
+            })
+        })
+        .await
+    }
+
+    /// The documents among the newest 100 messages of `chat` up to `message`.
+    pub async fn files_before(&self, chat: ChatId, message: i32) -> Result<Vec<TgFile>, Failure> {
+        self.run(async {
+            let request = f::messages::GetHistory {
+                peer: self.peer(chat)?,
+                // Messages older than this one.
+                offset_id: message.saturating_add(1),
+                offset_date: 0,
+                add_offset: 0,
+                limit: MOST as i32,
+                max_id: 0,
+                min_id: 0,
+                hash: 0,
+            };
+            let found = opened(self.invoke(&request).await?)?;
+            let rules = self
+                .rules(convert::has_restriction(&found.chats, &found.messages))
+                .await?;
+            let facts = convert::facts(&rules, &found.chats, chat);
+            self.check(chat, &facts)?;
+            Ok(found
+                .messages
+                .iter()
+                .filter(|m| id_of(m) <= message)
+                .filter_map(|m| convert::file(&rules, &facts, m))
+                .collect())
+        })
+        .await
+    }
+
+    /// The messages with these ids, as the chat's kind asks for them.
+    pub(super) async fn by_ids(&self, chat: ChatId, ids: &[i32]) -> Result<Messages, Failure> {
+        let id = ids
+            .iter()
+            .map(|&id| tl::types::InputMessageId { id }.into())
+            .collect();
+        let answer = match self.peer(chat)? {
+            tl::enums::InputPeer::Channel(c) => {
+                let channel = tl::types::InputChannel {
+                    channel_id: c.channel_id,
+                    access_hash: c.access_hash,
+                };
+                let request = f::channels::GetMessages {
+                    channel: channel.into(),
+                    id,
+                };
+                self.invoke(&request).await
+            }
+            _ => self.invoke(&f::messages::GetMessages { id }).await,
+        };
+        // A bot has no hash of its own: the channel is gone to it.
+        let answer = answer.map_err(|error| match error {
+            TgError::PeerInvalid if !self.is_account() => TgError::NotFound,
+            other => other,
+        })?;
+        Ok(opened(answer)?)
+    }
+
+    /// The file of a message; `None` when the message is gone.
+    pub async fn file(&self, chat: ChatId, message: i32) -> Result<Option<TgFile>, Failure> {
+        self.run(async {
+            let found = self.by_ids(chat, &[message]).await?;
+            let rules = self
+                .rules(convert::has_restriction(&found.chats, &found.messages))
+                .await?;
+            let facts = convert::facts(&rules, &found.chats, chat);
+            self.check(chat, &facts)?;
+            // An answer that leaves the message out does not say it is gone.
+            let answer = found.messages.iter().find(|m| id_of(m) == message);
+            Ok(
+                convert::file(&rules, &facts, answer.ok_or(TgError::Protocol)?)
+                    // Private chats and basic groups share one row of ids.
+                    .filter(|file| file.chat == chat),
+            )
+        })
+        .await
+    }
+}

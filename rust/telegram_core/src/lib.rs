@@ -3,6 +3,7 @@
 pub mod account;
 pub mod bot;
 pub mod chats;
+pub mod client;
 pub mod connection;
 pub mod download;
 pub mod error;

@@ -8,9 +8,9 @@ use std::time::Duration;
 use common::fake::{bytes, channel_peer, found, message, place, song, Fake};
 use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
-use telegram_core::account::{marks, page, walk, Cursor, Mark, Tally};
+use telegram_core::account::{marks, walk, Mark, Tally};
 use telegram_core::bot::{answer, Source};
-use telegram_core::chats::{Paced, PlaceKind};
+use telegram_core::chats::PlaceKind;
 use telegram_core::error::TgError;
 use telegram_core::walk::Answer;
 
@@ -108,11 +108,9 @@ async fn a_limit_ends_the_walk_at_once_and_keeps_what_was_read() {
     assert!(!walked.complete());
     assert_eq!(started.elapsed(), PACE);
 
-    let answer = page(&mut Paced::new(&fake, PACE), &chat, Cursor::default()).await;
-    assert_eq!(answer.map(drop), Err(LIMITED));
     let answer = marks(&fake, std::slice::from_ref(&chat), PACE).await;
     assert_eq!(answer, Err(LIMITED));
-    assert_eq!(fake.asked.get(), 4);
+    assert_eq!(fake.asked.get(), 3);
 }
 
 #[tokio::test]
@@ -129,30 +127,6 @@ async fn an_error_spoils_a_walk_whose_totals_already_match() {
     let walked = walk(&fake, &place(PlaceKind::Channel, 1), new(), Duration::ZERO).await;
     assert_eq!(walked.error, Some(LIMITED));
     assert!(!walked.complete());
-}
-
-async fn browse(music: &'static [i32], files: &'static [i32]) -> Vec<i32> {
-    let fake = Fake::new(server(music, files, 3));
-    let chat = place(PlaceKind::Channel, 1);
-    let mut cursor = Some(Cursor::default());
-    let mut ids = Vec::new();
-    let mut api = Paced::new(&fake, Duration::ZERO);
-    while let Some(at) = cursor {
-        let mixed = page(&mut api, &chat, at).await.unwrap();
-        ids.extend(mixed.songs.iter().map(|s| s.id));
-        cursor = mixed.next;
-        assert!(fake.asked.get() < 40);
-    }
-    ids
-}
-
-#[tokio::test]
-async fn mixed_pages_keep_order_with_nothing_lost_or_twice() {
-    // Interleaved, with one id in both, and the files run out first.
-    let ids = browse(&[50, 40, 30, 20, 10, 9, 8, 7, 1], &[45, 44, 43, 42, 40, 15]).await;
-    assert_eq!(ids, [50, 45, 44, 43, 42, 40, 30, 20, 15, 10, 9, 8, 7, 1]);
-    // And the other way round: the music runs out first.
-    assert_eq!(browse(&[90], &[80, 70, 60, 50]).await, [90, 80, 70, 60, 50]);
 }
 
 #[tokio::test]
@@ -344,17 +318,6 @@ async fn the_pace_doubles_after_thirty_requests() {
     // 33 pages, the empty one and the empty documents: 35 requests.
     assert_eq!(fake.asked.get(), 35);
     assert_eq!(started.elapsed(), PACE * 29 + PACE * 2 * 5);
-}
-
-#[tokio::test(start_paused = true)]
-async fn two_pages_in_a_row_are_paced() {
-    let fake = Fake::new(server(&[9, 8], &[], 1));
-    let chat = place(PlaceKind::Channel, 1);
-    let mut api = Paced::new(&fake, PACE);
-    let started = tokio::time::Instant::now();
-    let first = page(&mut api, &chat, Cursor::default()).await.unwrap();
-    page(&mut api, &chat, first.next.unwrap()).await.unwrap();
-    assert_eq!(started.elapsed(), PACE * (fake.asked.get() - 1));
 }
 
 /// Channels 1 to 100.

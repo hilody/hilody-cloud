@@ -198,7 +198,7 @@ async fn dialog(
                         unchecked += 1;
                         term.say("Chưa kiểm được mật khẩu, gõ lại.");
                     }
-                    (LoginError::Unreachable, Step::Qr { .. }) if blips < BLIPS => {
+                    (error, Step::Qr { .. }) if error.lost() && blips < BLIPS => {
                         blips += 1;
                         let keep = match shown.is_empty() {
                             true => "",
@@ -209,7 +209,8 @@ async fn dialog(
                     }
                     // The code already sent is still good.
                     (
-                        LoginError::Unreachable | LoginError::Other(TgError::Rpc { .. }),
+                        LoginError::Unreachable
+                        | LoginError::Other(TgError::Rpc { .. } | TgError::Timeout),
                         Step::Code { .. },
                     ) if resending => {
                         term.say("Chưa gửi lại được: gõ mã bạn đang có.");
@@ -312,7 +313,9 @@ pub fn vietnamese(error: &LoginError) -> String {
         E::Frozen => "tài khoản đang bị đóng băng: mở app Telegram để xem rồi chạy lại",
         E::PaymentRequired => "Telegram đòi trả phí: đăng nhập bằng app Telegram rồi chạy lại",
         E::EmailRequired => "Telegram đòi email: đặt email trong app Telegram rồi chạy lại",
-        E::Unreachable => "không kết nối được Telegram: kiểm tra mạng rồi chạy lại",
+        E::Unreachable | E::Other(TgError::Timeout) => {
+            "không kết nối được Telegram: kiểm tra mạng rồi chạy lại"
+        }
         E::TryAgain => "không kiểm được mật khẩu: kiểm tra mạng rồi chạy lại",
         E::UnknownPasswordAlgorithm => {
             "không hiểu kiểu mật khẩu máy chủ đưa ra: cập nhật mã nguồn rồi chạy lại"

@@ -7,13 +7,12 @@
 use std::fmt;
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use grammers_crypto::two_factor_auth::{calculate_2fa, check_p_and_g};
 use grammers_session::types::DcOption;
-use grammers_session::Session;
 use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
 use grammers_tl_types::{Identifiable, RemoteCall};
@@ -23,6 +22,7 @@ use crate::bot::wipe;
 use crate::connection::{Connection, Limits};
 use crate::error::TgError;
 use crate::files::{read_private, write_private, SessionLock};
+use crate::session::Save;
 use crate::session::TgSession;
 use crate::Env;
 
@@ -161,12 +161,19 @@ impl fmt::Display for LoginError {
 
 impl std::error::Error for LoginError {}
 
+impl LoginError {
+    /// No answer came.
+    pub fn lost(&self) -> bool {
+        matches!(self, Self::Unreachable | Self::Other(TgError::Timeout))
+    }
+}
+
 impl From<TgError> for LoginError {
     fn from(error: TgError) -> Self {
         match error {
             TgError::RateLimited { seconds } => Self::RateLimited { seconds },
             TgError::Frozen => Self::Frozen,
-            TgError::Timeout | TgError::Network | TgError::Closed => Self::Unreachable,
+            TgError::Network | TgError::Closed => Self::Unreachable,
             TgError::Rpc { code, name } => match name.as_str() {
                 "PHONE_NUMBER_INVALID" => Self::PhoneInvalid,
                 "PHONE_NUMBER_BANNED" => Self::PhoneBanned,
@@ -318,7 +325,8 @@ pub struct Login {
     connection: Connection,
     /// The session as it would be stored.
     memory: Arc<Mutex<Vec<u8>>>,
-    path: PathBuf,
+    store: Save,
+    username: Option<String>,
     /// Held from the first request to the write, so two logins cannot race.
     lock: Option<SessionLock>,
     api_id: i32,
@@ -341,20 +349,29 @@ pub struct Login {
     signal: Option<Arc<tokio::sync::Notify>>,
 }
 
-fn wipe_bytes(secret: &mut [u8]) {
+pub(crate) fn wipe_bytes(secret: &mut [u8]) {
     secret.fill(0);
     std::hint::black_box(secret);
 }
 
 /// Keeps the newest stored form, leaving no copy of the one before.
-fn keep(memory: &Mutex<Vec<u8>>, bytes: &[u8]) {
+pub(crate) fn keep(memory: &Mutex<Vec<u8>>, bytes: &[u8]) {
     let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
     wipe_bytes(&mut memory);
     *memory = bytes.to_vec();
 }
 
-/// A password that is wiped however its holder ends, a dropped future included.
-struct Secret(String);
+/// A stored session that is wiped however its holder ends.
+pub(crate) struct Wiped(pub(crate) Vec<u8>);
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        wipe_bytes(&mut self.0);
+    }
+}
+
+/// A text that is wiped however its holder ends, a dropped future included.
+pub(crate) struct Secret(pub(crate) String);
 
 impl Drop for Secret {
     fn drop(&mut self) {
@@ -380,7 +397,8 @@ impl fmt::Debug for Login {
 /// shortcut: the serialized requests inside the network library are not zeroed;
 /// only a library change could do that.
 impl Login {
-    /// Nothing is sent yet. `dcs` replaces datacenter entries, for tests.
+    /// A login whose session goes to the file at `path`. Nothing is sent yet.
+    /// `dcs` replaces datacenter entries, for tests.
     pub async fn new(
         path: &Path,
         env: Env,
@@ -403,6 +421,22 @@ impl Login {
             wipe(&mut api_hash);
             return Err(LoginError::AlreadySignedIn);
         }
+        let target = path.to_owned();
+        let store = Box::new(move |bytes: &[u8]| write_private(&target, bytes));
+        let mut login = Self::with_store(env, api_id, api_hash, limits, &dcs, store)?;
+        login.lock = Some(lock);
+        Ok(login)
+    }
+
+    /// A login whose session is handed to `store` once it is complete.
+    pub fn with_store(
+        env: Env,
+        api_id: i32,
+        api_hash: String,
+        limits: Limits,
+        dcs: &[DcOption],
+        store: Save,
+    ) -> Result<Self, LoginError> {
         let memory = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&memory);
         let session = TgSession::new(
@@ -414,17 +448,18 @@ impl Login {
             }),
         )
         .map_err(|_| TgError::SessionStore)?;
-        for dc in &dcs {
-            session
-                .set_dc_option(dc)
-                .await
-                .map_err(|_| TgError::SessionStore)?;
-        }
+        session.preset(dcs).map_err(|_| TgError::SessionStore)?;
+        // Or a login that never changes a key or a datacenter has nothing to keep.
+        keep(
+            &memory,
+            &session.stored().map_err(|_| TgError::SessionStore)?,
+        );
         Ok(Self {
             connection: Connection::new(session, api_id, limits),
             memory,
-            path: path.to_owned(),
-            lock: Some(lock),
+            store,
+            username: None,
+            lock: None,
             api_id,
             api_hash,
             phone: String::new(),
@@ -440,6 +475,29 @@ impl Login {
             reached: None,
             signal: None,
         })
+    }
+
+    /// The stored form of the session, once signed in.
+    pub fn stored(&self) -> Vec<u8> {
+        self.memory
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The username of the account, once signed in.
+    pub fn username(&self) -> Option<&str> {
+        self.username.as_deref()
+    }
+
+    /// Whether a QR code is what the login waits for.
+    pub fn awaits_scan(&self) -> bool {
+        self.stage == Stage::Qr
+    }
+
+    /// Whether the session is stored and the login is over.
+    pub fn is_over(&self) -> bool {
+        self.stage == Stage::Over
     }
 
     pub fn home_dc(&self) -> Result<i32, LoginError> {
@@ -625,7 +683,7 @@ impl Login {
         // check reads the parameters again.
         let hint = match self.password_info().await {
             Ok(info) => info.hint,
-            Err(LoginError::Unreachable) => None,
+            Err(error) if error.lost() => None,
             Err(error) => return Err(error),
         };
         Ok(Step::Password { hint })
@@ -636,7 +694,7 @@ impl Login {
         let mut password = Secret(password);
         self.at(Stage::Password)?;
         let info = match self.password_info().await {
-            Err(LoginError::Unreachable) => return Err(LoginError::TryAgain),
+            Err(error) if error.lost() => return Err(LoginError::TryAgain),
             info => info?,
         };
         let password = password_check(info, std::mem::take(&mut password.0)).await?;
@@ -747,7 +805,7 @@ impl Login {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let kept = !bytes.is_empty() && write_private(&self.path, &bytes).is_ok();
+        let kept = !bytes.is_empty() && (self.store)(&bytes).is_ok();
         wipe_bytes(&mut bytes);
         if !kept {
             // A login that cannot be kept must not stay open on the account:
@@ -763,6 +821,7 @@ impl Login {
         // Before anything is awaited: a stored login is never signed out.
         self.stage = Stage::Over;
         self.account = Some((user.id, name.clone()));
+        self.username = user.username;
         self.connection.close().await;
         self.signal = None;
         self.lock = None;
@@ -798,7 +857,13 @@ impl Login {
 
     /// Gives the login up. Also the way to clean up after a command whose future
     /// was dropped: an answer that was lost may have signed the key in.
-    pub async fn cancel(self) -> Outcome {
+    pub async fn cancel(mut self) -> Outcome {
+        self.give_up().await
+    }
+
+    /// [`cancel`](Self::cancel) that keeps the login, so that a dropped call of
+    /// it can be made again.
+    pub async fn give_up(&mut self) -> Outcome {
         let mut closed = true;
         if self.stage != Stage::Over {
             if self.may_be_in {

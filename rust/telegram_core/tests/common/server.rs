@@ -16,6 +16,8 @@ pub enum Act {
     AnswerThenPush(Vec<u8>, Vec<u8>),
     Silent,
     HangUp,
+    /// An answer of another session: the network library panics on it.
+    Panic,
 }
 
 /// Gets the method id and the request without its wrapper.
@@ -173,7 +175,12 @@ fn client(mut stream: TcpStream, key: [u8; 256], reply: &Reply) {
                     method => reply(method, body),
                 }
             };
+            let mut wrong = false;
             let (result, pushed) = match act {
+                Act::Panic => {
+                    wrong = true;
+                    (config(), None)
+                }
                 Act::Answer(result) => (result, None),
                 Act::AnswerThenPush(result, update) => (result, Some(update)),
                 Act::Silent => continue,
@@ -191,6 +198,9 @@ fn client(mut stream: TcpStream, key: [u8; 256], reply: &Reply) {
                     .as_secs();
                 let msg_id = (now << 32) | (u64::from(sent) * 4 + kind);
                 let mut out = session.clone();
+                if wrong {
+                    out[8] ^= 1;
+                }
                 out.extend(msg_id.to_le_bytes());
                 out.extend((sent * 2 + 1).to_le_bytes());
                 out.extend((body.len() as u32).to_le_bytes());

@@ -282,7 +282,7 @@ async fn an_unanswered_request_to_sign_in_is_not_sent_again() {
     let mut login = server.login(&dir).await;
     assert_eq!(
         login.phone(PHONE.into()).await,
-        Err(LoginError::Unreachable)
+        Err(LoginError::Other(TgError::Timeout))
     );
     assert_eq!(server.count(SEND), 1);
     drop(login);
@@ -333,7 +333,7 @@ async fn a_password_is_checked_against_fresh_parameters_and_once() {
     let wrong = login.password("first".into()).await;
     assert_eq!(wrong, Err(LoginError::PasswordInvalid));
     let lost = login.password("second".into()).await;
-    assert_eq!(lost, Err(LoginError::Unreachable));
+    assert_eq!(lost, Err(LoginError::Other(TgError::Timeout)));
     assert_eq!((server.count(ASK), server.count(CHECK)), (3, 2));
 }
 
@@ -455,7 +455,7 @@ async fn a_datacenter_that_does_not_answer_costs_no_code() {
     let mut login = server.login(&dir).await;
     assert_eq!(
         login.phone(PHONE.into()).await,
-        Err(LoginError::Unreachable)
+        Err(LoginError::Other(TgError::Timeout))
     );
     // Asked again, as it only reads.
     assert_eq!((server.count(CONFIG), server.count(SEND)), (2, 0));

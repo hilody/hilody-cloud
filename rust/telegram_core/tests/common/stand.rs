@@ -23,6 +23,7 @@ enum Reply {
     Push(Vec<u8>, Vec<u8>),
     Silent,
     HangUp,
+    Panic,
 }
 
 /// The calls seen, and what answers each method: the last answer repeats.
@@ -68,6 +69,7 @@ impl Server {
                         Reply::Push(bytes, update) => Act::AnswerThenPush(bytes, update),
                         Reply::Silent => Act::Silent,
                         Reply::HangUp => Act::HangUp,
+                        Reply::Panic => Act::Panic,
                     }
                 });
                 (dc, address, key)
@@ -95,6 +97,10 @@ impl Server {
         self.push(method, Reply::HangUp);
     }
 
+    pub fn panic(&self, method: u32) {
+        self.push(method, Reply::Panic);
+    }
+
     pub fn count(&self, method: u32) -> usize {
         let script = self.script.lock().unwrap();
         script.calls.iter().filter(|c| c.1 == method).count()
@@ -110,6 +116,19 @@ impl Server {
         self.script.lock().unwrap().calls.clone()
     }
 
+    /// The three datacenters, keys preset.
+    pub fn dcs(&self) -> Vec<DcOption> {
+        self.dcs
+            .iter()
+            .map(|&(id, ipv4, key)| DcOption {
+                id,
+                ipv4,
+                ipv6: "[::1]:1".parse().unwrap(),
+                auth_key: Some(key),
+            })
+            .collect()
+    }
+
     pub async fn login(&self, dir: &TempDir) -> Login {
         let limits = Limits {
             request: Duration::from_millis(500),
@@ -120,16 +139,7 @@ impl Server {
     }
 
     pub async fn login_with(&self, dir: &TempDir, limits: Limits) -> Login {
-        let dcs = self
-            .dcs
-            .iter()
-            .map(|&(id, ipv4, key)| DcOption {
-                id,
-                ipv4,
-                ipv6: "[::1]:1".parse().unwrap(),
-                auth_key: Some(key),
-            })
-            .collect();
+        let dcs = self.dcs();
         let path = dir.join("session.json");
         Login::new(&path, Env::Test, 1, HASH.into(), limits, dcs)
             .await

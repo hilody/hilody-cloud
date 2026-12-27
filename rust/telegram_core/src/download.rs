@@ -46,7 +46,7 @@ impl<S: FileSource> Download<S> {
     }
 
     /// One request, going where the server says the file is.
-    async fn request(&mut self, offset: u64, limit: u64) -> Result<Vec<u8>, TgError> {
+    pub(crate) async fn request(&mut self, offset: u64, limit: u64) -> Result<Vec<u8>, TgError> {
         let (mut moved, mut refreshed, mut authorized) = (false, false, false);
         loop {
             match self.source.get(self.dc, offset, limit).await {

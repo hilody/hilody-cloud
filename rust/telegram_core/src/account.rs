@@ -121,59 +121,6 @@ impl Tally {
     }
 }
 
-/// Where the next mixed page starts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Cursor {
-    offset: i32,
-    done: [bool; 2],
-}
-
-#[derive(Debug)]
-pub struct Mixed {
-    /// Newest first.
-    pub songs: Vec<Song>,
-    /// Of this page only, music then documents.
-    pub tallies: [Tally; 2],
-    /// `None`: there is nothing older.
-    pub next: Option<Cursor>,
-}
-
-/// One page for browsing: both filters from the same id, cut where the less
-/// deep of them ends, so that nothing newer can turn up later.
-/// `api` is the caller's, so that one page is paced after the other.
-pub async fn page<A: Api>(
-    api: &mut Paced<'_, A>,
-    place: &Place,
-    mut cursor: Cursor,
-) -> Result<Mixed, TgError> {
-    let mut songs = BTreeMap::new();
-    let mut tallies = <[Tally; 2]>::default();
-    let mut mark = None;
-    for (filter, tally) in tallies.iter_mut().enumerate() {
-        if cursor.done[filter] {
-            continue;
-        }
-        let found = search(api, place, filter, cursor.offset, LIMIT).await?;
-        tally.add(&found);
-        match found.messages.iter().map(id_of).min() {
-            None => cursor.done[filter] = true,
-            low => mark = mark.max(low),
-        }
-        keep(&mut songs, &found.messages);
-    }
-    let next = mark.map(|offset| Cursor { offset, ..cursor });
-    let songs = songs
-        .split_off(&mark.unwrap_or(0))
-        .into_values()
-        .rev()
-        .collect();
-    Ok(Mixed {
-        songs,
-        tallies,
-        next,
-    })
-}
-
 #[derive(Debug, Default)]
 pub struct Walked {
     /// Newest first; what was read, even if an error cut the walk.

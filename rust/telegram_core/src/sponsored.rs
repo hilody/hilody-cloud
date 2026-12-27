@@ -1,5 +1,5 @@
-//! The sponsored messages of a channel, read only: reporting a view, a click or
-//! a complaint is the app's part.
+//! The sponsored messages of a channel. The views, clicks and complaints are
+//! reported by `client`.
 
 use std::fmt;
 

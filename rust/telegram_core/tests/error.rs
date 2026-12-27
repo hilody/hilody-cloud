@@ -71,6 +71,12 @@ fn failures_below_the_api_say_nothing_more() {
     assert!(!format!("{error} {error:?}").contains("SECRET"));
     assert_eq!(
         TgError::from_invocation(InvocationError::InvalidDc, true),
-        TgError::Protocol
+        TgError::Network
+    );
+    // The connection's own packets, so every request fails with it.
+    let unread = tl::deserialize::Error::UnexpectedEof;
+    assert_eq!(
+        TgError::from_invocation(unread.into(), true),
+        TgError::Network
     );
 }

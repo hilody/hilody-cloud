@@ -15,7 +15,7 @@ pub enum TgError {
     Closed,
     Timeout,
     Network,
-    /// An answer or a datacenter the library cannot work with.
+    /// An answer the library cannot work with.
     Protocol,
     SessionStore,
     /// The session is gone: sign in again.
@@ -83,8 +83,11 @@ impl TgError {
             InvocationError::Io(_)
             | InvocationError::Transport(_)
             | InvocationError::Dropped(_)
-            | InvocationError::Authentication(_) => Self::Network,
-            InvocationError::Deserialize(_) | InvocationError::InvalidDc => Self::Protocol,
+            | InvocationError::Authentication(_)
+            // Not the answer to one request, which `Connection` reads itself, but
+            // the packets or the greeting of the connection: it fails every request.
+            | InvocationError::Deserialize(_)
+            | InvocationError::InvalidDc => Self::Network,
             InvocationError::Session(_) => Self::SessionStore,
         }
     }

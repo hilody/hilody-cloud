@@ -25,6 +25,8 @@ pub struct Page {
     pub added: Vec<tl::enums::Message>,
     pub edited: Vec<tl::enums::Message>,
     pub deleted: Vec<i32>,
+    /// The chats the answer named.
+    pub chats: Vec<tl::enums::Chat>,
     /// Where the next page starts.
     pub pts: i32,
     pub state: State,
@@ -56,6 +58,7 @@ pub fn page(difference: tl::enums::updates::ChannelDifference, asked: i32) -> Pa
             added: Vec::new(),
             edited: Vec::new(),
             deleted: Vec::new(),
+            chats: Vec::new(),
             pts: e.pts,
             state: after(e.r#final, e.pts),
         },
@@ -73,6 +76,7 @@ pub fn page(difference: tl::enums::updates::ChannelDifference, asked: i32) -> Pa
                 added,
                 edited,
                 deleted,
+                chats: d.chats,
                 pts: d.pts,
                 state: after(d.r#final, d.pts),
             }
@@ -81,6 +85,7 @@ pub fn page(difference: tl::enums::updates::ChannelDifference, asked: i32) -> Pa
             added: d.messages,
             edited: Vec::new(),
             deleted: Vec::new(),
+            chats: d.chats,
             pts: match d.dialog {
                 tl::enums::Dialog::Dialog(dialog) => dialog.pts.unwrap_or(asked),
                 _ => asked,
