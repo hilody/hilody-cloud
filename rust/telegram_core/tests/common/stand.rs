@@ -171,8 +171,12 @@ fn refused_for_zero(method: u32, body: &[u8]) -> bool {
 }
 
 pub fn rpc_error(name: &str) -> Option<Vec<u8>> {
+    rpc_error_of(400, name)
+}
+
+pub fn rpc_error_of(code: i32, name: &str) -> Option<Vec<u8>> {
     let mut bytes = 0x2144_ca19u32.to_le_bytes().to_vec();
-    bytes.extend(400i32.to_le_bytes());
+    bytes.extend(code.to_le_bytes());
     bytes.extend(name.to_owned().to_bytes());
     Some(bytes)
 }
