@@ -306,6 +306,7 @@ void main() {
     // A block of messages is read of a chat the bot is in only.
     rig.telegram.join(channel, 'Fake channel');
     final cancel = CancelToken();
+    expect(provider, isA<ThumbnailProvider>());
     expect(unwrap(await provider.fetchCover(locator, cancel: cancel)), [1, 2]);
     expect(unwrap(await provider.fetchLyrics(locator, cancel: cancel)), isNull);
   });

@@ -14,7 +14,7 @@ const _gone = SourceError(SourceErrorKind.notFound, trackGone: true);
 /// first call and gives it back at [close].
 abstract base class TelegramProvider
     implements
-        StorageProvider,
+        ThumbnailProvider,
         ClosableProvider,
         SignOutProvider,
         KeepPolicyProvider {
