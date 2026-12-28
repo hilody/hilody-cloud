@@ -1,0 +1,46 @@
+# The pages against the design system as it is on the app's dev today. CI checks them
+# against one commit of it. Red means the design system changed (or needs a newer
+# Flutter): fix the pages, then raise the `ref` of hilody_ui in their pubspec.yaml.
+name: Pages on the newest app
+
+on:
+  schedule:
+    - cron: '47 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    name: hilody_telegram_ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/hilody_telegram_ui
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The Flutter version of the app.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.4
+          channel: stable
+
+      - name: Take the design system from dev
+        run: |
+          cat > pubspec_overrides.yaml <<'EOF'
+          dependency_overrides:
+            hilody_ui:
+              git: {url: https://github.com/hilody/hilody.git, ref: dev, path: packages/hilody_ui}
+          EOF
+
+      - name: Resolve
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+
+      - name: Tests
+        run: flutter test
