@@ -525,6 +525,20 @@ void main() {
       },
     );
 
+    test('a remembered newest id gives way to a newer known one', () async {
+      await known(5);
+      song(150);
+      rig.telegram.idAsks = 4;
+      expect(
+        errorOf(await browse().level('c7', cancel: cancel)).kind,
+        SourceErrorKind.rateLimited,
+      );
+      rig.telegram.idAsks = 1000;
+      song(260);
+      await add('t.me/c/7/260');
+      expect(names(await level('c7')), ['song260.mp3']);
+    });
+
     test('a rate limit after empty pages resumes where it was', () async {
       await known(1000);
       song(1);
