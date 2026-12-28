@@ -1256,6 +1256,8 @@ fn person(id: i64, name: &str, bot: bool) -> tl::enums::User {
     person.first_name = Some(name.into());
     person.username = Some(format!("{name}_u"));
     person.bot = bot;
+    // Both sit on one flag: without the number the answer cannot be read.
+    person.bot_info_version = bot.then_some(1);
     person.into()
 }
 
