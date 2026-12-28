@@ -2511,6 +2511,18 @@ impl SseDecode for Vec<crate::api::types::TextLinkDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::types::WriterDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::types::WriterDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for crate::api::types::MarkDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2602,17 +2614,6 @@ impl SseDecode for Option<i64> {
     }
 }
 
-impl SseDecode for Option<crate::api::types::OwnerDto> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::types::OwnerDto>::sse_decode(deserializer));
-        } else {
-            return None;
-        }
-    }
-}
-
 impl SseDecode for Option<crate::api::types::PasswordStepDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2680,18 +2681,6 @@ impl SseDecode for Option<Vec<u8>> {
         } else {
             return None;
         }
-    }
-}
-
-impl SseDecode for crate::api::types::OwnerDto {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_id = <i64>::sse_decode(deserializer);
-        let mut var_message = <i32>::sse_decode(deserializer);
-        return crate::api::types::OwnerDto {
-            id: var_id,
-            message: var_message,
-        };
     }
 }
 
@@ -2913,6 +2902,32 @@ impl SseDecode for usize {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u64::<NativeEndian>().unwrap() as _
+    }
+}
+
+impl SseDecode for crate::api::types::WriterDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_user = <crate::api::types::UserDto>::sse_decode(deserializer);
+        let mut var_message = <i32>::sse_decode(deserializer);
+        let mut var_code = <bool>::sse_decode(deserializer);
+        return crate::api::types::WriterDto {
+            user: var_user,
+            message: var_message,
+            code: var_code,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::WritersDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_writers = <Vec<crate::api::types::WriterDto>>::sse_decode(deserializer);
+        let mut var_next = <crate::api::types::MarkDto>::sse_decode(deserializer);
+        return crate::api::types::WritersDto {
+            writers: var_writers,
+            next: var_next,
+        };
     }
 }
 
@@ -3488,24 +3503,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::MarkDto> for crate::ap
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::types::OwnerDto {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.id.into_into_dart().into_dart(),
-            self.message.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::OwnerDto {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::types::OwnerDto>
-    for crate::api::types::OwnerDto
-{
-    fn into_into_dart(self) -> crate::api::types::OwnerDto {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::types::PasswordStepDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [self.hint.into_into_dart().into_dart()].into_dart()
@@ -3723,6 +3720,43 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::UserDto {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::UserDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::types::UserDto> for crate::api::types::UserDto {
     fn into_into_dart(self) -> crate::api::types::UserDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::WriterDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.user.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+            self.code.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::WriterDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::WriterDto>
+    for crate::api::types::WriterDto
+{
+    fn into_into_dart(self) -> crate::api::types::WriterDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::WritersDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.writers.into_into_dart().into_dart(),
+            self.next.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::WritersDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::WritersDto>
+    for crate::api::types::WritersDto
+{
+    fn into_into_dart(self) -> crate::api::types::WritersDto {
         self
     }
 }
@@ -4159,6 +4193,16 @@ impl SseEncode for Vec<crate::api::types::TextLinkDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::types::WriterDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::types::WriterDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::types::MarkDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4238,16 +4282,6 @@ impl SseEncode for Option<i64> {
     }
 }
 
-impl SseEncode for Option<crate::api::types::OwnerDto> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::types::OwnerDto>::sse_encode(value, serializer);
-        }
-    }
-}
-
 impl SseEncode for Option<crate::api::types::PasswordStepDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4305,14 +4339,6 @@ impl SseEncode for Option<Vec<u8>> {
         if let Some(value) = self {
             <Vec<u8>>::sse_encode(value, serializer);
         }
-    }
-}
-
-impl SseEncode for crate::api::types::OwnerDto {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i64>::sse_encode(self.id, serializer);
-        <i32>::sse_encode(self.message, serializer);
     }
 }
 
@@ -4483,6 +4509,23 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
+    }
+}
+
+impl SseEncode for crate::api::types::WriterDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::types::UserDto>::sse_encode(self.user, serializer);
+        <i32>::sse_encode(self.message, serializer);
+        <bool>::sse_encode(self.code, serializer);
+    }
+}
+
+impl SseEncode for crate::api::types::WritersDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::types::WriterDto>>::sse_encode(self.writers, serializer);
+        <crate::api::types::MarkDto>::sse_encode(self.next, serializer);
     }
 }
 

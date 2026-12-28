@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `all`, `file_of`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 class AdMediaDto {
   final AdMediaKindDto kind;
@@ -449,24 +449,6 @@ class MarkDto {
           date == other.date;
 }
 
-class OwnerDto {
-  final PlatformInt64 id;
-  final int message;
-
-  const OwnerDto({required this.id, required this.message});
-
-  @override
-  int get hashCode => id.hashCode ^ message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is OwnerDto &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          message == other.message;
-}
-
 class PasswordStepDto {
   final String? hint;
 
@@ -728,4 +710,46 @@ class UserDto {
           id == other.id &&
           name == other.name &&
           username == other.username;
+}
+
+class WriterDto {
+  final UserDto user;
+  final int message;
+  final bool code;
+
+  const WriterDto({
+    required this.user,
+    required this.message,
+    required this.code,
+  });
+
+  @override
+  int get hashCode => user.hashCode ^ message.hashCode ^ code.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WriterDto &&
+          runtimeType == other.runtimeType &&
+          user == other.user &&
+          message == other.message &&
+          code == other.code;
+}
+
+class WritersDto {
+  final List<WriterDto> writers;
+  final MarkDto next;
+
+  const WritersDto({required this.writers, required this.next});
+
+  @override
+  int get hashCode => writers.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WritersDto &&
+          runtimeType == other.runtimeType &&
+          writers == other.writers &&
+          next == other.next;
 }

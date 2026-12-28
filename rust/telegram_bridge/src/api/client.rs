@@ -243,15 +243,11 @@ impl BridgeClient {
         .map_err(FailureDto::from)
     }
 
-    pub async fn started_by(
-        &self,
-        code: String,
-        since: MarkDto,
-    ) -> Result<Option<OwnerDto>, FailureDto> {
+    pub async fn started_by(&self, code: String, since: MarkDto) -> Result<WritersDto, FailureDto> {
         let client = Arc::clone(&self.client);
         guard(async move {
-            let owner = client.started_by(&code, since.into()).await?;
-            Ok(owner.map(OwnerDto::from))
+            let found = client.started_by(&code, since.into()).await?;
+            Ok(found.into())
         })
         .await
         .map_err(FailureDto::from)

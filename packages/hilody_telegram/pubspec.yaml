@@ -9,6 +9,7 @@ environment:
 dependencies:
   hilody_source_api:
     path: ../hilody_source_api
+  logging: ^1.3.0
 
 dev_dependencies:
   lints: ^6.0.0

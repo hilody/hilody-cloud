@@ -47,6 +47,10 @@ The app will connect through the Telegram API.
 - A sponsored message of one of the colours 0 to 6 has its number in `color`, for
   the app to paint. Any other colour comes as `accent` and `accentDark`, 24 bit RGB;
   both are null when Telegram did not tell.
+- `linkOwner(onWriters:)` of a bot: who sends `/start` with the code of the link is
+  the owner at once. Anyone else who writes to the bot is only told to `onWriters`,
+  with a cleaned name and username (either may be empty), and becomes the owner only
+  by `OwnerLink.accept`.
 - `removeFolder`, of either source, and the adding of a chat to a bot change the
   list at once and write it to the keyring later. `saved()` writes it now and fails
   when the keyring refuses. Do not await it while holding the login of that account.

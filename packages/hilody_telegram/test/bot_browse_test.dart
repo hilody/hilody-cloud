@@ -77,8 +77,12 @@ void main() {
     return rig.login.value!['bot'];
   }
 
-  Future<OwnerLink> openOwnerLink([CancelToken? token]) async =>
-      unwrap(await links().linkOwner(cancel: token ?? cancel));
+  Future<OwnerLink> openOwnerLink([
+    CancelToken? token,
+    void Function(List<TgUser>)? onWriters,
+  ]) async => unwrap(
+    await links().linkOwner(onWriters: onWriters, cancel: token ?? cancel),
+  );
 
   String code(OwnerLink link) => link.url.queryParameters['start']!;
 
@@ -312,6 +316,86 @@ void main() {
       rig.telegram.start(42, '/start ${code(link)}', 2);
       await rig.time.pass(BotLinks.pollEvery);
       expect(unwrap(await link.owner), 'u42');
+    });
+
+    test('is not who writes without the code, until accepted', () async {
+      rig.telegram.people[66] = const TgUser(
+        id: 66,
+        name: ' Ann\u202E\n\u2066Lee ',
+        username: 'ann',
+      );
+      rig.telegram.people[67] = TgUser(id: 67, name: 'b' * 200);
+      final told = <List<(int, String, String?)>>[];
+      List<TgUser> last = [];
+      final link = await openOwnerLink(null, (writers) {
+        last = writers;
+        told.add([for (final w in writers) (w.id, w.name, w.username)]);
+      });
+      String? named;
+      unawaited(link.owner.then((result) => named = unwrap(result)));
+
+      rig.telegram.start(66, '/start', 1);
+      await rig.time.pass(BotLinks.pollEvery);
+      rig.telegram.start(67, 'hi', 2);
+      rig.telegram.start(66, 'hi', 3);
+      await rig.time.pass(BotLinks.pollEvery);
+      await rig.time.pass(BotLinks.pollEvery);
+      expect(told, [
+        [(66, 'AnnLee', 'ann')],
+        [(66, 'AnnLee', 'ann'), (67, 'b' * 64, null)],
+      ]);
+      link.accept(const TgUser(id: 68, name: 'never wrote'));
+      await pump();
+      expect(named, isNull);
+      expect(await kept(), isNull);
+
+      link.accept(last.first);
+      link.accept(last.last);
+      await pump();
+      expect(named, 'u66');
+      expect(await kept(), {
+        'owner': 66,
+        'chats': {'u66': 3},
+      });
+    });
+
+    test('is who sent the code, though another was heard first', () async {
+      List<TgUser> heard = [];
+      final link = await openOwnerLink(null, (writers) => heard = writers);
+      rig.telegram.start(66, '/start', 1);
+      await rig.time.pass(BotLinks.pollEvery);
+      rig.telegram.start(42, '/start ${code(link)}', 2);
+      await rig.time.pass(BotLinks.pollEvery);
+      expect(unwrap(await link.owner), 'u42');
+      // Too late.
+      link.accept(heard.single);
+      await rig.time.pass(BotLinks.pollEvery);
+      expect((await kept())! as Map, containsPair('owner', 42));
+    });
+
+    test('is nobody once the page is left', () async {
+      final left = CancelToken();
+      List<TgUser> heard = [];
+      final link = await openOwnerLink(left, (writers) => heard = writers);
+      rig.telegram.start(66, '/start', 1);
+      await rig.time.pass(BotLinks.pollEvery);
+      left.cancel();
+      link.accept(heard.single);
+      expect(errorOf(await link.owner).kind, SourceErrorKind.cancelled);
+      expect(await kept(), isNull);
+    });
+
+    test('is asked for from the new mark past a lost part', () async {
+      const box = (kind: TgChatKind.user, id: 0);
+      await openOwnerLink();
+      await rig.time.pass(BotLinks.pollEvery);
+      final first = rig.telegram.askedFrom.last;
+      rig.telegram.say(owner, 1);
+      rig.telegram.logTooLong.add(box);
+      await rig.time.pass(BotLinks.pollEvery);
+      rig.telegram.logTooLong.clear();
+      await rig.time.pass(BotLinks.pollEvery);
+      expect(rig.telegram.askedFrom.last, first + 1);
     });
 
     test('a rate limit is waited out', () async {
