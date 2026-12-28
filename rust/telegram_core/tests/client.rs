@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::fake::{attached, bytes, channel, channel_peer, document, found, group, message, user};
-use common::stand::{code_sent_after, rpc_error, signed_in, Server, HASH};
+use common::stand::{code_sent_after, rpc_error, rpc_error_of, signed_in, Server, HASH};
 use grammers_mtsender::{InvocationError, RpcError};
 use grammers_session::types::DcOption;
 use grammers_tl_types::{self as tl, functions as f, Deserializable, Identifiable, Serializable};
@@ -314,6 +314,51 @@ async fn a_moved_account_is_followed_and_stored_before_the_answer() {
     let session = delivered.lock().unwrap().last().unwrap().clone();
     let session: serde_json::Value = serde_json::from_slice(&session).unwrap();
     assert_eq!(session["home_dc"], 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_goes_once_more_after_a_cut_or_a_fault_of_the_server() {
+    // `None`: the connection is cut.
+    for fault in [
+        None,
+        rpc_error_of(500, "INTERNAL"),
+        rpc_error_of(-503, "Timeout"),
+    ] {
+        let fail = |server: &Server, method| match &fault {
+            Some(answer) => server.on(method, Some(answer.clone())),
+            None => server.hang_up(method),
+        };
+        let server = Server::new();
+        fail(&server, USERS);
+        server.on(USERS, me(5));
+        let (client, _) = opened(&server, Kind::Account).await;
+        assert_eq!(client.me().await.unwrap().id, 5);
+        assert_eq!(server.count(USERS), 2);
+
+        // It goes on: an error, not a third time. A sign-out goes only once.
+        let server = Server::new();
+        fail(&server, USERS);
+        fail(&server, OUT);
+        let (client, _) = opened(&server, Kind::Account).await;
+        assert_eq!(kind(client.me().await), Some(FailureKind::Network));
+        assert_eq!(server.count(USERS), 2);
+        assert_eq!(kind(client.log_out().await), Some(FailureKind::Network));
+        assert_eq!(server.count(OUT), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refusal_or_a_rate_limit_is_not_sent_again() {
+    for (answer, wanted) in [
+        (rpc_error("SOMETHING_NEW"), FailureKind::Network),
+        (rpc_error_of(420, "FLOOD_WAIT_7"), FailureKind::RateLimited),
+    ] {
+        let server = Server::new();
+        server.on(USERS, answer);
+        let (client, _) = opened(&server, Kind::Account).await;
+        assert_eq!(kind(client.me().await), Some(wanted));
+        assert_eq!(server.count(USERS), 1);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

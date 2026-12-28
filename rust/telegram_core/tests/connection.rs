@@ -252,15 +252,18 @@ async fn closing_waits_so_a_reopen_is_alone() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_cut_is_an_error_and_the_next_request_reconnects() {
+async fn a_cut_request_goes_again_on_a_socket_of_its_own() {
     let relay = Relay::start();
     let connection = Connection::new(session_on(&relay).await, 1, QUICK);
-    let started = Instant::now();
-    let (answer, ()) = tokio::join!(config(&connection, None), relay.cut_after_bytes());
-    assert_eq!(answer, Err(TgError::Network));
-    assert!(started.elapsed() < QUICK.request);
-    assert_eq!(relay.total(), 1);
-    assert_eq!(config(&connection, None).await, Err(TgError::Timeout));
+    let cut = async {
+        relay.cut_after_bytes().await;
+        let started = Instant::now();
+        until(|| relay.total() == 2).await;
+        started.elapsed()
+    };
+    let (answer, took) = tokio::join!(config(&connection, None), cut);
+    assert!(took < QUICK.request, "{took:?}");
+    assert_eq!(answer, Err(TgError::Timeout));
     assert_eq!(relay.most_at_once(), 1);
 }
 

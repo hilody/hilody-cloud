@@ -52,6 +52,15 @@ impl Default for Limits {
     }
 }
 
+/// Before a request the server failed on is sent again.
+const RESEND_PAUSE: Duration = Duration::from_secs(1);
+
+/// The server's own trouble, such as `INTERNAL` (500) or `Timeout` (-503): the
+/// request itself was not refused.
+fn is_server_fault(error: &InvocationError) -> bool {
+    matches!(error, InvocationError::Rpc(rpc) if rpc.code < 0 || rpc.code >= 500)
+}
+
 /// Lives inside every socket of a pool and is dropped with it: it tells when
 /// the last one is gone and keeps the session file locked until then.
 #[derive(Clone)]
@@ -292,7 +301,8 @@ impl Connection {
         Arc::clone(self.counter.get_or_insert_with(Arc::default))
     }
 
-    /// Sends one request to `dc` (`None`: the home datacenter).
+    /// Sends one request to `dc` (`None`: the home datacenter). One that may be
+    /// sent twice is, once, after a cut or a fault of the server.
     pub async fn invoke<R>(&self, dc: Option<i32>, request: &R) -> Result<R::Return, TgError>
     where
         R: RemoteCall + Identifiable,
@@ -312,6 +322,7 @@ impl Connection {
         let deadline = Instant::now() + self.limits.total;
         let mut timed_out = false;
         let mut rebuilt = false;
+        let mut resent = false;
         loop {
             let Ok(acquired) = timeout_at(deadline, self.acquire(dc, closes)).await else {
                 return Err(TgError::Timeout);
@@ -343,6 +354,14 @@ impl Connection {
                             continue;
                         }
                     }
+                    let again = resend && !resent;
+                    if again && is_server_fault(&error) && Instant::now() + RESEND_PAUSE < deadline
+                    {
+                        resent = true;
+                        tokio::time::sleep(RESEND_PAUSE).await;
+                        continue;
+                    }
+                    let cut = matches!(error, InvocationError::Io(_));
                     let error = TgError::from_invocation(error, dc == home);
                     // After a network error the pool may still hold the dead
                     // connection, and the next request would be lost in it.
@@ -351,6 +370,10 @@ impl Connection {
                         // The login is gone for every datacenter.
                         if matches!(error, TgError::LoginRequired(_)) && discarded == Ok(true) {
                             self.shut(Some(dc)).await;
+                        }
+                        if cut && again && discarded.is_ok() {
+                            resent = true;
+                            continue;
                         }
                     }
                     return Err(error);
