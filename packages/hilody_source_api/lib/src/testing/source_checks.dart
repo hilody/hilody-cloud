@@ -3,12 +3,26 @@ import '../../hilody_source_api.dart';
 /// No step of a check waits longer than this.
 const _limit = Duration(seconds: 10);
 const _maxPages = 100;
+const _maxBatches = 10000;
 
-Future<T> _within<T>(Future<T> future, String step) => future.timeout(
-  _limit,
-  onTimeout: () =>
-      throw StateError('$step: no end in ${_limit.inSeconds} seconds'),
-);
+/// [cancel] is the token [future] runs on: cancelled when the step is given up.
+Future<T> _within<T>(Future<T> future, String step, [CancelToken? cancel]) =>
+    future.timeout(
+      _limit,
+      onTimeout: () {
+        cancel?.cancel();
+        throw StateError('$step: no end in ${_limit.inSeconds} seconds');
+      },
+    );
+
+Future<T> _call<T>(
+  String step,
+  Future<T> Function(CancelToken cancel) run, [
+  CancelToken? token,
+]) {
+  final cancel = token ?? CancelToken();
+  return _within(run(cancel), step, cancel);
+}
 
 /// The paths the app accepts in a listing of the folder [key]: no leading `/`,
 /// no empty, `.` or `..` segment, and below [key].
@@ -58,9 +72,9 @@ Future<void> checkSource(CloudSource source, CloudOpenRequest request) async {
     if (traits.loginInKeyring) {
       final accounts = <String>[];
       for (final provider in opened) {
-        switch (await _within(
-          provider.connect(cancel: CancelToken()),
+        switch (await _call(
           'connect',
+          (cancel) => provider.connect(cancel: cancel),
         )) {
           case Err(:final error):
             broken('connect answers Ok, got Err(${error.kind.name})');
@@ -110,18 +124,25 @@ Future<void> _scan(
     if (scan is! RemoteScanProvider) broken('not a RemoteScanProvider');
     // The order the app keeps: see `RemoteScanProvider` and `ProbedScanState`.
     scan.beginScan(null, full: true);
-    final probe = await _within(scan.probe(folderKey, cancel: cancel), 'probe');
+    final probe = await _call(
+      'probe',
+      (cancel) => scan.probe(folderKey, cancel: cancel),
+      cancel,
+    );
     if (probe case Err(:final error)) {
       broken('probe answers Ok, got Err(${error.kind.name})');
     }
     final listed = <String>{};
     var complete = false;
     Future<void> read() async {
+      var batches = 0;
       await for (final batch in scan.listAll(
         LibraryFolders([folderKey]),
         state: _NoState(),
         cancel: cancel,
       )) {
+        // A stream that only runs microtasks never lets the time limit fire.
+        if (++batches > _maxBatches) broken('more than $_maxBatches batches');
         for (final RemoteEntry(:locator) in batch.entries) {
           if (!_inListing(folderKey, locator)) {
             broken('"$locator" is not a plain path below "$folderKey"');
@@ -158,7 +179,7 @@ Future<void> _scan(
     }
 
     try {
-      await _within(read(), 'listAll');
+      await _within(read(), 'listAll', cancel);
     } on SourceError catch (e) {
       if (stop && e.kind == SourceErrorKind.cancelled) return;
       broken('listAll ended with SourceError ${e.kind.name}');
@@ -193,9 +214,9 @@ Future<void> checkFolderBrowse(
     final tokens = <String>{};
     String? token;
     for (var page = 0; page < _maxPages; page++) {
-      switch (await _within(
-        browse.level(id, pageToken: token, cancel: CancelToken()),
+      switch (await _call(
         'level',
+        (cancel) => browse.level(id, pageToken: token, cancel: cancel),
       )) {
         case Err(:final error):
           broken('level answers Ok, got Err(${error.kind.name})');
@@ -226,9 +247,10 @@ Future<void> checkFolderBrowse(
   }
   final Result<FolderBrowsePage, SourceError> cancelled;
   try {
-    cancelled = await _within(
-      browse.level(folderId, cancel: CancelToken()..cancel()),
+    cancelled = await _call(
       'level',
+      (cancel) => browse.level(folderId, cancel: cancel),
+      CancelToken()..cancel(),
     );
   } on Exception catch (e) {
     broken('a cancelled level threw ${e.runtimeType}');
@@ -248,14 +270,18 @@ Future<void> checkSignOut(StorageProvider provider) async {
 
   Future<Result<void, SourceError>> signOut(CancelToken cancel) async {
     try {
-      return await _within(session.signOut(cancel: cancel), 'signOut');
+      return await _call(
+        'signOut',
+        (cancel) => session.signOut(cancel: cancel),
+        cancel,
+      );
     } on Exception catch (e) {
       broken('signOut threw ${e.runtimeType}');
     }
   }
 
   Future<Result<ConnectionResult, SourceError>> connect() =>
-      _within(provider.connect(cancel: CancelToken()), 'connect');
+      _call('connect', (cancel) => provider.connect(cancel: cancel));
 
   if (await signOut(CancelToken()..cancel()) is! Err) {
     broken('a cancelled signOut answers Err');

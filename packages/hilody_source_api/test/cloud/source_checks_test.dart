@@ -17,6 +17,7 @@ enum _Fault {
   scanTrait,
   refreshTrait,
   connectFails,
+  connectHangs,
   noAccount,
   otherAccount,
   // checkScan
@@ -37,6 +38,7 @@ enum _Fault {
   listFails,
   listThrows,
   listHangs,
+  listForever,
   oneBatch,
   noSongs,
   earlyScopeWhenCancelled,
@@ -68,6 +70,9 @@ class _Source implements CloudSource {
   final log = <String>[];
   late final _one = _Provider(this);
   int accounts = 0;
+
+  /// The token of the request that never answers.
+  CancelToken? hung;
 
   @override
   String get kind => 'memory';
@@ -127,6 +132,10 @@ class _Provider
   Future<Result<ConnectionResult, SourceError>> connect({
     required CancelToken cancel,
   }) async {
+    if (fault == _Fault.connectHangs) {
+      source.hung = cancel;
+      await Completer<void>().future;
+    }
     if (fault == _Fault.connectFails) {
       return const Err(SourceError(SourceErrorKind.unreachable));
     }
@@ -203,6 +212,9 @@ class _Provider
     }
     if (fault == _Fault.listThrows) throw const FormatException('bad page');
     if (fault == _Fault.listHangs) await Completer<void>().future;
+    while (fault == _Fault.listForever) {
+      yield _batch(const []);
+    }
     if (fault == _Fault.noSongs) {
       yield _batch(const [], ['Pop']);
       return;
@@ -414,6 +426,7 @@ void main() {
     (_Fault.noScope, 'completeScope never held "Pop"'),
     (_Fault.listFails, 'ended with SourceError timeout'),
     (_Fault.listThrows, 'listAll threw FormatException'),
+    (_Fault.listForever, 'more than 10000 batches'),
     (_Fault.oneBatch, 'cancelled scan: the songs must come in more than one'),
     (_Fault.earlyScopeWhenCancelled, 'cancelled scan: completeScope came'),
     (_Fault.otherErrorWhenCancelled, 'ended with SourceError unreachable'),
@@ -454,16 +467,29 @@ void main() {
     );
   });
 
+  // Every timer fires at once, the limit of the check too.
+  Future<void> atOnce(Future<void> Function() check) => runZoned(
+    check,
+    zoneSpecification: ZoneSpecification(
+      createTimer: (self, parent, zone, delay, run) =>
+          parent.createTimer(zone, Duration.zero, run),
+    ),
+  );
+
   test('a listing that never ends is given up', () async {
-    // Every timer fires at once, the limit of the check too.
-    final check = runZoned(
-      () => scan(_Source(_Fault.listHangs)),
-      zoneSpecification: ZoneSpecification(
-        createTimer: (self, parent, zone, delay, run) =>
-            parent.createTimer(zone, Duration.zero, run),
-      ),
+    await expectLater(
+      atOnce(() => scan(_Source(_Fault.listHangs))),
+      _names('listAll: no end in 10 seconds'),
     );
-    await expectLater(check, _names('listAll: no end in 10 seconds'));
+  }, timeout: const Timeout(Duration(seconds: 5)));
+
+  test('a request that is given up is cancelled', () async {
+    final s = _Source(_Fault.connectHangs);
+    await expectLater(
+      atOnce(() => source(s)),
+      _names('connect: no end in 10 seconds'),
+    );
+    expect(s.hung!.isCancelled, isTrue);
   }, timeout: const Timeout(Duration(seconds: 5)));
 
   for (final (fault, rule) in [
