@@ -39,6 +39,60 @@ void main() {
     );
   });
 
+  test('keeps the rules of a source', () async {
+    final http = SourceHttpClient();
+    addTearDown(http.close);
+    final request = CloudOpenRequest(
+      http: http,
+      root: 'https://example.test',
+      user: 'u',
+      password: 'p',
+    );
+    await checkSource(_source, request);
+    // Nothing to end at the server.
+    expect(_source.open(request), isNot(isA<SignOutProvider>()));
+  });
+
+  test('scans and browses the same songs', () async {
+    const songs = {'Pop/a.mp3', 'Pop/b.flac'};
+    final client = await serve(addTearDown, (r) async {
+      // What is below the address of the account, without slashes at the ends.
+      final path = r.uri.pathSegments
+          .skip(1)
+          .where((part) => part.isNotEmpty)
+          .join('/');
+      final depth = r.headers.value('depth');
+      if (r.method != 'PROPFIND') {
+        r.response.statusCode = 206;
+        r.response.headers.set('content-range', 'bytes 0-0/1');
+        r.response.add([1]);
+      } else {
+        final items = switch ((path, depth)) {
+          ('', '0') => item(''),
+          ('', '1') => item('') + item('Pop/'),
+          ('', _) => item('') + item('Pop/') + songs.map(item).join(),
+          ('Pop', '0') => item('Pop/'),
+          ('Pop', _) => item('Pop/') + songs.map(item).join(),
+          _ => null,
+        };
+        if (items == null) {
+          r.response.statusCode = 404;
+        } else {
+          r.response.statusCode = 207;
+          r.response.headers.contentType = ContentType('application', 'xml');
+          r.response.write(multi(items));
+        }
+      }
+      await r.response.close();
+    });
+    await checkScan(() => WebDavProvider(client), 'Pop', songs);
+    await checkFolderBrowse(
+      WebDavFolderBrowse(WebDavProvider(client), accountUid: 'uid'),
+      'Pop',
+      songs,
+    );
+  });
+
   test('browses only its own provider', () {
     final http = SourceHttpClient();
     addTearDown(http.close);
