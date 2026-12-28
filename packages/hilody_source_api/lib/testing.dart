@@ -6,5 +6,6 @@ export 'src/testing/fake_cloud_browse.dart';
 export 'src/testing/fake_scan_provider.dart';
 export 'src/testing/open_range_check.dart';
 export 'src/testing/proxy_cert.dart';
+export 'src/testing/source_checks.dart';
 export 'src/testing/source_server.dart';
 export 'src/testing/until.dart';

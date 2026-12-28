@@ -35,6 +35,22 @@ void main() {
     );
   });
 
+  test('keeps the rules of a source', () async {
+    final s = Server(addTearDown);
+    await s.start((r) => fail('Unexpected network request'));
+    await checkSource(
+      _source,
+      CloudOpenRequest(
+        http: s.http,
+        root: s.address.toString(),
+        user: 'u',
+        password: 'p',
+      ),
+    );
+    // Nothing to end at the server.
+    expect(open(s), isNot(isA<SignOutProvider>()));
+  });
+
   test('browses only its own provider', () async {
     final s = Server(addTearDown);
     await s.start((r) => fail('Unexpected network request'));
