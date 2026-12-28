@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hilody_source_api/hilody_source_api.dart';
+import 'package:hilody_source_api/net.dart';
 import 'package:hilody_source_api/testing.dart';
 import 'package:test/test.dart';
 
