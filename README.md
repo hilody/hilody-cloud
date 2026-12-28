@@ -10,6 +10,7 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_webdav` | The WebDAV source. |
 | `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning, playing and the rules of sponsored messages over a test double, see [Telegram](#telegram). |
 | `hilody_telegram_native` | Builds the Telegram connection library for Android and Linux, and is the `TelegramClient` over it. |
+| `hilody_telegram_ui` | The pages of the Telegram sources. Flutter, outside the workspace with its own lock. |
 
 ## Telegram
 
@@ -133,14 +134,17 @@ installed app was built from exactly this code.
 
 - It imports no Flutter, no `dart:ui` and, of Hilody's packages, only
   `hilody_source_api` and itself.
-- It has no user interface.
+- It has no user interface. Pages go in a package of their own, `hilody_telegram_ui` for
+  the Telegram sources: the one exception to the first rule, it imports Flutter and, of
+  Hilody's packages, only `hilody_ui`, `hilody_source_api`, its source package and itself.
 - It holds no keys or secrets.
 - It never logs addresses or sign-in data.
 
 ## Checks
 
 Dart 3.13.3 and bash 4 or newer; no Flutter needed, except for
-`hilody_telegram_native`, which is outside the workspace and has its own lock.
+`hilody_telegram_native` and `hilody_telegram_ui`, which are outside the workspace and
+have their own locks.
 
 After changing `rust/telegram_bridge/src/api`, run `flutter_rust_bridge_codegen generate`
 (2.13.0) in `packages/hilody_telegram_native` and commit what it makes; CI compares.
@@ -155,7 +159,14 @@ tool/check tests    # tests only
 (cd packages/hilody_telegram_native && flutter pub get && flutter analyze && flutter test)
 (cd rust && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings &&
   cargo test --locked && cargo deny --locked check)
+(cd packages/hilody_telegram_ui && flutter pub get && flutter analyze --fatal-infos && flutter test)
 ```
+
+`hilody_telegram_ui` takes `hilody_ui`, the design system of the app, from one commit of
+`hilody`'s `dev`, only for these checks: an app that takes the pages brings its own. To
+move to a newer one, raise the `ref` in the package's `pubspec.yaml`, run
+`flutter pub get` there and commit the lock. The workflow `Pages on the newest app` runs
+the same checks every night on the newest `dev`; red means the pages need that.
 
 In a debug build, which `cargo test` and CI use, no test contacts Telegram. With
 `cargo test --release` the `tg_probe` test `secrets.rs` pings the real servers. A test that
