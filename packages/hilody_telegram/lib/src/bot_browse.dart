@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:hilody_source_api/hilody_source_api.dart';
 
 import 'bot_read.dart';
@@ -10,10 +12,10 @@ import 'telegram_client.dart';
 import 'telegram_provider.dart';
 
 const _priority = SourcePriority.interactive;
-const _maxAsks = 5;
+const _maxTopAsks = 4;
 
-/// Above a known id, for a page: less than a scan looks, so that a page stays
-/// within its asks.
+/// Above a known id, for a page: less than a scan looks, so that the first page
+/// stays within few asks.
 // shortcut: a newer post behind more than 200 removed ids shows only after a
 // scan has moved the known id.
 const _sweep = 200;
@@ -138,8 +140,9 @@ final class TelegramBotProvider extends TelegramProvider
     ];
   }
 
-  /// The songs of one chat, newest first. A page asks until it has one, five
-  /// asks at most; [pageToken] is the next id to ask.
+  /// The songs of one chat, newest first. A page reads one block of ids, so it
+  /// may have none; the first one looks for the newest id before that.
+  /// [pageToken] is the next id to ask.
   Future<BrowsePage<(TgFile, String)>> songs(
     String folder,
     String? pageToken,
@@ -152,27 +155,35 @@ final class TelegramBotProvider extends TelegramProvider
       throw const SourceError(SourceErrorKind.notFound);
     }
     final (chat, topic) = parsed;
-    var asks = 0;
-    Future<TgIdPage> ask(List<int> ids) {
-      asks++;
-      return held.call(_priority, cancel, (c) => c.messagesById(chat, ids));
-    }
+    Future<TgIdPage> ask(List<int> ids) =>
+        held.call(_priority, cancel, (c) => c.messagesById(chat, ids));
 
-    final int top;
     var high = int.tryParse(pageToken ?? '');
     if (pageToken == null) {
-      top = await findTop(ask, known, sweep: _sweep, maxRequests: _maxAsks - 1);
-      // A scan may have taken it off the list meanwhile.
-      held.editBot(
-        (bot) =>
-            bot.chats.containsKey(folder) ? bot.withChat(folder, top) : bot,
-      );
-      high = top;
+      // Looked for once: a first page that failed after it does not look again.
+      // shortcut: a post made before that page is read again shows at the next
+      // reading of the chat.
+      var top = held.tops[folder];
+      if (top == null) {
+        top = await findTop(
+          ask,
+          known,
+          sweep: _sweep,
+          maxRequests: _maxTopAsks,
+        );
+        held.tops[folder] = top;
+        // A scan may have taken it off the list meanwhile.
+        held.editBot(
+          (bot) =>
+              bot.chats.containsKey(folder) ? bot.withChat(folder, top!) : bot,
+        );
+      }
+      high = max(top, known);
     } else if (high == null) {
       throw const SourceError(SourceErrorKind.protocol);
     }
     final found = <(TgFile, String)>[];
-    while (high! > 0 && asks < _maxAsks && found.isEmpty) {
+    if (high > 0) {
       final ids = idsBelow(high);
       final page = await ask(ids);
       for (final file in page.files) {
@@ -186,6 +197,7 @@ final class TelegramBotProvider extends TelegramProvider
       }
       high = ids.last - 1;
     }
+    if (pageToken == null) held.tops.remove(folder);
     found.sort((a, b) => b.$1.message.compareTo(a.$1.message));
     return BrowsePage(items: found, nextPageToken: high > 0 ? '$high' : null);
   }

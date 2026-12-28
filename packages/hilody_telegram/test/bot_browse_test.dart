@@ -485,23 +485,107 @@ void main() {
       },
     );
 
-    test('a page makes five asks at most and hands on where it was', () async {
+    test('a page asks once and hands on where it was', () async {
       await known(2000);
-      song(2000, name: 'a.pdf', mime: 'application/pdf');
       song(1);
       final first = await level('c7');
-      expect(rig.telegram.asked, hasLength(5));
+      // The newest id: far ahead and the 200 ids above. Then one block.
+      expect(rig.telegram.asked, hasLength(4));
+      expect(rig.telegram.asked.last.first, 2000);
       expect(first.files, isEmpty);
-      expect(first.nextPageToken, '1800');
+      expect(first.nextPageToken, '1900');
 
       rig.telegram.asked.clear();
       final second = await level('c7', first.nextPageToken);
-      expect(rig.telegram.asked, hasLength(5));
-      expect(second.nextPageToken, '1300');
+      expect(rig.telegram.asked, hasLength(1));
+      expect(second.files, isEmpty);
+      expect(second.nextPageToken, '1800');
     });
 
     test(
-      'far above the known message, a page still ends in five asks',
+      'a first page cut off does not look for the newest id again',
+      () async {
+        await known(5);
+        song(150);
+        // The far look, two blocks above 5, one that finds 150, then again far
+        // ahead and above it: the block of the page is refused.
+        rig.telegram.idAsks = 4;
+        expect(
+          errorOf(await browse().level('c7', cancel: cancel)).kind,
+          SourceErrorKind.rateLimited,
+        );
+        rig.telegram.asked.clear();
+        rig.telegram.idAsks = 1000;
+        expect(names(await level('c7')), ['song150.mp3']);
+        expect(rig.telegram.asked.map((ids) => ids.first), [150]);
+
+        // The next reading of the chat looks again.
+        song(151);
+        expect(names(await level('c7')), ['song151.mp3', 'song150.mp3']);
+      },
+    );
+
+    test('a rate limit after empty pages resumes where it was', () async {
+      await known(1000);
+      song(1);
+      final first = await level('c7');
+      final second = await level('c7', first.nextPageToken);
+      expect([first.files, second.files], everyElement(isEmpty));
+
+      rig.telegram.idAsks = 0;
+      final error = errorOf(
+        await browse().level(
+          'c7',
+          pageToken: second.nextPageToken,
+          cancel: cancel,
+        ),
+      );
+      expect(error.kind, SourceErrorKind.rateLimited);
+      expect(error.retryAfter, const Duration(seconds: 8));
+
+      rig.telegram.asked.clear();
+      rig.telegram.idAsks = 1000;
+      await level('c7', second.nextPageToken);
+      expect(rig.telegram.asked.single.first, 800);
+    });
+
+    test('two pages opened at once', () async {
+      await known(300);
+      song(150);
+      song(250);
+      final pages = await Future.wait([level('c7'), level('c7', '200')]);
+      expect(pages.map(names), [
+        ['song250.mp3'],
+        ['song150.mp3'],
+      ]);
+      expect(pages.map((page) => page.nextPageToken), ['200', '100']);
+    });
+
+    test('a sparse topic read to its end has every song once', () async {
+      rig.login.value = {
+        'key': 'fake-key',
+        'bot': {
+          'chats': {'c7.3': 1000},
+        },
+      };
+      for (final id in [1, 100, 101, 640, 1000]) {
+        song(id, topic: 3);
+      }
+      song(500);
+      final all = <String>[];
+      var page = await level('c7.3');
+      all.addAll(names(page));
+      while (page.nextPageToken != null) {
+        page = await level('c7.3', page.nextPageToken);
+        all.addAll(names(page));
+      }
+      expect(all, [
+        for (final id in [1000, 640, 101, 100, 1]) 'song$id.mp3',
+      ]);
+    });
+
+    test(
+      'far above the known message, the first page still ends in five asks',
       () async {
         await known(1);
         for (var id = 1; id <= 45000; id += 50) {
