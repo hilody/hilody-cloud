@@ -196,7 +196,8 @@ has to show up **before** it reaches `main`.
    ```
 
 2. Open a pull request here; CI is green.
-3. If it changes `lib/`, open a draft pull request in `hilody` that pins the last
+3. If it changes `lib/` of `hilody_source_api`, `hilody_subsonic` or `hilody_webdav`,
+   the packages the app uses, open a draft pull request in `hilody` that pins the last
    commit of your branch. Every job passes except `Source pin` and `Gate`. Link the
    draft from your pull request here.
 4. A maintainer merges the pull request here.
