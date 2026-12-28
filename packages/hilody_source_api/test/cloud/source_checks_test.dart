@@ -22,6 +22,12 @@ enum _Fault {
   // checkScan
   probeFails,
   outsideFolder,
+  leadingSlash,
+  emptySegment,
+  dotSegment,
+  dotDotSegment,
+  foreignNode,
+  dotDotNode,
   notAudio,
   unexpected,
   missing,
@@ -173,13 +179,15 @@ class _Provider
     );
   }
 
-  static ScanBatch _batch(List<String> locators, [List<String>? scope]) =>
-      ScanBatch(
-        entries: [
-          for (final at in locators) RemoteEntry(locator: at, name: at),
-        ],
-        completeScope: scope == null ? null : LibraryFolders(scope),
-      );
+  static ScanBatch _batch(
+    List<String> locators, [
+    List<String>? scope,
+    List<String> nodes = const [],
+  ]) => ScanBatch(
+    nodes: [for (final key in nodes) ScanNode(key: key, gen: 0)],
+    entries: [for (final at in locators) RemoteEntry(locator: at, name: at)],
+    completeScope: scope == null ? null : LibraryFolders(scope),
+  );
 
   /// One song in each of two batches, then the scope.
   @override
@@ -206,6 +214,10 @@ class _Provider
     yield _batch([
       switch (fault) {
         _Fault.outsideFolder => 'Rock/a.mp3',
+        _Fault.leadingSlash => '/Pop/a.mp3',
+        _Fault.emptySegment => 'Pop//a.mp3',
+        _Fault.dotSegment => 'Pop/./a.mp3',
+        _Fault.dotDotSegment => 'Pop/../a.mp3',
         _Fault.notAudio => 'Pop/a.txt',
         _Fault.unexpected => 'Pop/c.mp3',
         _ => 'Pop/a.mp3',
@@ -227,7 +239,16 @@ class _Provider
     }
     if (fault != _Fault.missing) yield _batch(['Pop/b.flac']);
     if (fault == _Fault.noScope) return;
-    yield _batch(const [], ['Pop', if (fault == _Fault.foreignScope) 'Rock']);
+    yield _batch(
+      const [],
+      ['Pop', if (fault == _Fault.foreignScope) 'Rock'],
+      [
+        'Pop',
+        'Pop/sub',
+        if (fault == _Fault.foreignNode) 'Rock',
+        if (fault == _Fault.dotDotNode) 'Pop/..',
+      ],
+    );
   }
 
   @override
@@ -379,7 +400,12 @@ void main() {
 
   for (final (fault, rule) in [
     (_Fault.probeFails, 'probe answers Ok'),
-    (_Fault.outsideFolder, 'is not below the folder "Pop"'),
+    (_Fault.outsideFolder, '"Rock/a.mp3" is not a plain path below "Pop"'),
+    (_Fault.emptySegment, '"Pop//a.mp3" is not a plain path'),
+    (_Fault.dotSegment, '"Pop/./a.mp3" is not a plain path'),
+    (_Fault.dotDotSegment, '"Pop/../a.mp3" is not a plain path'),
+    (_Fault.foreignNode, 'node "Rock" is neither'),
+    (_Fault.dotDotNode, 'node "Pop/.." is neither'),
     (_Fault.notAudio, 'has no audio extension'),
     (_Fault.unexpected, 'is not an expected song'),
     (_Fault.missing, 'came before every song was listed'),
@@ -396,6 +422,13 @@ void main() {
       await expectLater(scan(_Source(fault)), _names(rule));
     });
   }
+
+  test('checkScan names a leading slash, in the root folder too', () async {
+    await expectLater(
+      checkScan(() => _Provider(_Source(_Fault.leadingSlash)), '', _songs),
+      _names('"/Pop/a.mp3" is not a plain path'),
+    );
+  });
 
   test('checkScan names a provider that cannot scan', () async {
     await expectLater(

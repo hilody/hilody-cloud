@@ -10,6 +10,13 @@ Future<T> _within<T>(Future<T> future, String step) => future.timeout(
       throw StateError('$step: no end in ${_limit.inSeconds} seconds'),
 );
 
+/// The paths the app accepts in a listing of the folder [key]: no leading `/`,
+/// no empty, `.` or `..` segment, and below [key].
+bool _inListing(String key, String path) =>
+    !path.startsWith('/') &&
+    !path.split('/').any((s) => s == '..' || s == '.' || s.isEmpty) &&
+    (key.isEmpty || path.startsWith('$key/'));
+
 Future<void> _close(Object provider) async {
   if (provider is ClosableProvider) await _within(provider.close(), 'close');
 }
@@ -116,8 +123,8 @@ Future<void> _scan(
         cancel: cancel,
       )) {
         for (final RemoteEntry(:locator) in batch.entries) {
-          if (folderKey.isNotEmpty && !locator.startsWith('$folderKey/')) {
-            broken('"$locator" is not below the folder "$folderKey"');
+          if (!_inListing(folderKey, locator)) {
+            broken('"$locator" is not a plain path below "$folderKey"');
           }
           if (!isAudioPath(locator)) {
             broken('"$locator" has no audio extension');
@@ -126,6 +133,11 @@ Future<void> _scan(
             broken('"$locator" is not an expected song');
           }
           listed.add(locator);
+        }
+        for (final ScanNode(:key) in batch.nodes) {
+          if (key != folderKey && !_inListing(folderKey, key)) {
+            broken('node "$key" is neither "$folderKey" nor a path below it');
+          }
         }
         if (batch.completeScope case LibraryFolders(:final keys)) {
           if (keys.any((key) => key != folderKey)) {
