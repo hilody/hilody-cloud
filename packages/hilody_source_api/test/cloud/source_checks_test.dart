@@ -385,6 +385,13 @@ void main() {
     });
   }
 
+  test('checkScan names a provider that cannot scan', () async {
+    await expectLater(
+      checkScan(_Plain.new, 'Pop', _songs),
+      _names('not a RemoteScanProvider'),
+    );
+  });
+
   test('checkScan names a song that was never listed', () async {
     await expectLater(
       checkScan(() => _Provider(_Source(_Fault.noScope)), 'Pop', {
