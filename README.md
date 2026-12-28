@@ -159,6 +159,8 @@ installed app was built from exactly this code.
    | `browseView` is `folder` | `checkFolderBrowse` |
    | Has `SignOutProvider` | `checkSignOut` |
 
+   `checkScan` needs enough songs for the listing to take more than one batch.
+
 5. Pages of its own go in a separate Flutter package that uses `hilody_ui`.
 6. A build registers it with
    `ExtensionRegistry.addCloudSource(CloudSourceEntry(...))`. Set the seven required

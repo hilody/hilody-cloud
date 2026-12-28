@@ -31,6 +31,8 @@ enum _Fault {
   listFails,
   listThrows,
   listHangs,
+  oneBatch,
+  noSongs,
   earlyScopeWhenCancelled,
   otherErrorWhenCancelled,
   endsWhenCancelled,
@@ -193,6 +195,14 @@ class _Provider
     }
     if (fault == _Fault.listThrows) throw const FormatException('bad page');
     if (fault == _Fault.listHangs) await Completer<void>().future;
+    if (fault == _Fault.noSongs) {
+      yield _batch(const [], ['Pop']);
+      return;
+    }
+    if (fault == _Fault.oneBatch) {
+      yield _batch(_songs.toList(), ['Pop']);
+      return;
+    }
     yield _batch([
       switch (fault) {
         _Fault.outsideFolder => 'Rock/a.mp3',
@@ -378,6 +388,7 @@ void main() {
     (_Fault.noScope, 'completeScope never held "Pop"'),
     (_Fault.listFails, 'ended with SourceError timeout'),
     (_Fault.listThrows, 'listAll threw FormatException'),
+    (_Fault.oneBatch, 'cancelled scan: the songs must come in more than one'),
     (_Fault.earlyScopeWhenCancelled, 'cancelled scan: completeScope came'),
     (_Fault.otherErrorWhenCancelled, 'ended with SourceError unreachable'),
   ]) {
@@ -390,6 +401,13 @@ void main() {
     await expectLater(
       checkScan(_Plain.new, 'Pop', _songs),
       _names('not a RemoteScanProvider'),
+    );
+  });
+
+  test('checkScan names a scan with nothing to cancel', () async {
+    await expectLater(
+      checkScan(() => _Provider(_Source(_Fault.noSongs)), 'Pop', const {}),
+      _names('cancelled scan: the songs must come in more than one'),
     );
   });
 

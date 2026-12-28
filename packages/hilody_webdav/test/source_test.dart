@@ -54,7 +54,8 @@ void main() {
   });
 
   test('scans and browses the same songs', () async {
-    const songs = {'Pop/a.mp3', 'Pop/b.flac'};
+    // More than one batch of the listing, so that it can be cancelled midway.
+    final songs = {for (var i = 1; i <= 300; i++) 'Pop/$i.mp3'};
     final client = await serve(addTearDown, (r) async {
       // What is below the address of the account, without slashes at the ends.
       final path = r.uri.pathSegments

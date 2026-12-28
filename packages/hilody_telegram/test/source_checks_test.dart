@@ -22,7 +22,9 @@ Timer _schedule(Duration delay, void Function() run) {
 }
 
 void main() {
-  const songs = {'c7/5/song5.mp3', 'c7/6/song6.mp3'};
+  // More than one page of a chat, so that a scan can be cancelled midway.
+  final messages = [for (var i = 1; i <= 101; i++) i];
+  final songs = {for (final i in messages) 'c7/$i/song$i.mp3'};
 
   for (final (name, key, create) in [
     (
@@ -52,7 +54,7 @@ void main() {
         final telegram = FakeTelegram(schedule: _schedule)
           ..join(channel, 'Fake channel')
           ..idAsks = 1000;
-        for (final message in [5, 6]) {
+        for (final message in messages) {
           telegram.post(
             TgFile(
               chat: channel,

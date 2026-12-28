@@ -76,7 +76,7 @@ Future<void> checkSource(CloudSource source, CloudOpenRequest request) async {
 
 /// Scans [folderKey] twice, each time on a new opening from [open]: to the end,
 /// and cancelled after the first songs. [locators] are all the songs below the
-/// folder.
+/// folder: enough of them to come in more than one batch, or the check fails.
 Future<void> checkScan(
   StorageProvider Function() open,
   String folderKey,
@@ -94,6 +94,9 @@ Future<void> _scan(
 }) async {
   Never broken(String rule) =>
       throw StateError('${stop ? 'cancelled scan' : 'scan'}: $rule');
+  const tooSmall =
+      'the songs must come in more than one batch, or nothing is left to '
+      'cancel: give the source more songs';
   final cancel = CancelToken();
   try {
     final Object scan = provider;
@@ -135,7 +138,10 @@ Future<void> _scan(
             complete = true;
           }
         }
-        if (stop && listed.isNotEmpty) cancel.cancel();
+        if (stop && !cancel.isCancelled && listed.isNotEmpty) {
+          if (listed.length == locators.length) broken(tooSmall);
+          cancel.cancel();
+        }
       }
     }
 
@@ -147,7 +153,10 @@ Future<void> _scan(
     } on Exception catch (e) {
       broken('listAll threw ${e.runtimeType}');
     }
-    if (stop) return;
+    if (stop) {
+      if (!cancel.isCancelled) broken(tooSmall);
+      return;
+    }
     final missing = locators.difference(listed);
     if (missing.isNotEmpty) broken('songs not listed: $missing');
     if (!complete) broken('completeScope never held "$folderKey"');
