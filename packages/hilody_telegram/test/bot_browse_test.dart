@@ -490,6 +490,20 @@ void main() {
         rig.telegram.count('messagesById'),
       ], reads);
       expect(rig.telegram.count('thumbnail'), 2);
+
+      // The connection closes and takes the messages with it.
+      await Rig.close(provider);
+      await rig.time.pass(const Duration(seconds: 61));
+      provider = rig.open();
+      await Future.wait([
+        for (final song in files)
+          provider.fetchCover(song.locator, cancel: cancel).then(unwrap),
+      ]);
+      expect(rig.telegram.count('thumbnail'), 4);
+      expect(
+        [rig.telegram.count('file'), rig.telegram.count('messagesById')],
+        [reads.first, reads.last + 1],
+      );
     });
 
     Future<void> known(int top) async {

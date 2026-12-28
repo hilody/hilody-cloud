@@ -205,7 +205,9 @@ abstract base class TelegramProvider
     required CancelToken cancel,
   }) => result(() async {
     const priority = SourcePriority.interactive;
-    final file = await _readable(locator, priority, cancel);
+    // A list asks for many covers. At this priority the messages not in memory
+    // any more are read a hundred at a time, not each on its own.
+    final file = await _readable(locator, SourcePriority.scan, cancel);
     return _onFile(
       locator,
       file,
