@@ -68,6 +68,7 @@ CloudSongItem songItem(String accountUid, TgFile file, String locator) =>
       listedTitle: _said(file.title),
       listedArtist: _said(file.performer),
       listedDuration: file.duration == Duration.zero ? null : file.duration,
+      listedCover: !file.restricted,
     );
 
 String? _said(String? text) =>

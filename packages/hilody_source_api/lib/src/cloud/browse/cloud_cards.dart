@@ -86,6 +86,7 @@ final class CloudSongItem {
     this.listedTitle,
     this.listedArtist,
     this.listedDuration,
+    this.listedCover = false,
   });
 
   final String accountUid;
@@ -109,6 +110,10 @@ final class CloudSongItem {
   final String? listedArtist;
   final Duration? listedDuration;
 
+  /// True when `StorageProvider.fetchCover` of [locator] answers a small
+  /// picture of the file, if it has one, cheap enough for a row on screen.
+  final bool listedCover;
+
   /// Returns a snapshot whose nested tag lists cannot be mutated by the caller.
   CloudSongItem frozen() {
     final tags = serverTags;
@@ -127,6 +132,7 @@ final class CloudSongItem {
       listedTitle: listedTitle,
       listedArtist: listedArtist,
       listedDuration: listedDuration,
+      listedCover: listedCover,
       serverTags: tags.frozen(),
     );
   }

@@ -475,6 +475,7 @@ void main() {
           (null, null, null),
         ],
       );
+      expect([for (final song in files) song.listedCover], [true, true]);
       // What the app may read tags from stays unsaid.
       expect(files.first.serverTags, isNull);
       final reads = [
