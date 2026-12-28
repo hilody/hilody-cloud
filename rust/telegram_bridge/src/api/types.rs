@@ -553,16 +553,32 @@ impl From<core::TgChanges> for ChangesDto {
     }
 }
 
-pub struct OwnerDto {
-    pub id: i64,
+pub struct WriterDto {
+    pub user: UserDto,
     pub message: i32,
+    pub code: bool,
 }
 
-impl From<core::TgOwner> for OwnerDto {
-    fn from(value: core::TgOwner) -> Self {
+impl From<core::TgWriter> for WriterDto {
+    fn from(value: core::TgWriter) -> Self {
         Self {
-            id: value.id,
+            user: value.user.into(),
             message: value.message,
+            code: value.code,
+        }
+    }
+}
+
+pub struct WritersDto {
+    pub writers: Vec<WriterDto>,
+    pub next: MarkDto,
+}
+
+impl From<core::TgWriters> for WritersDto {
+    fn from(value: core::TgWriters) -> Self {
+        Self {
+            writers: value.writers.into_iter().map(WriterDto::from).collect(),
+            next: value.next.into(),
         }
     }
 }

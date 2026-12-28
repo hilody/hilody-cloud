@@ -65,8 +65,9 @@ abstract interface class TelegramClient {
   /// chat has none of its own: the box holds the messages of every person.
   Future<TgChanges> changes(TgChatId chat, TgMark since);
 
-  /// The first `/start <code>` sent to the bot after [since], if any.
-  Future<TgOwner?> startedBy(String code, TgMark since);
+  /// Who wrote to the bot in a private chat after [since], each once, by their
+  /// first message. Only the sender of `/start <code>` once that is there.
+  Future<TgWriters> startedBy(String code, TgMark since);
 
   /// The titles of the forum topics the server still knows.
   Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics);
@@ -324,12 +325,24 @@ final class TgChanges {
   final bool tooLong;
 }
 
-/// Who opened the link of the bot, and the message that did.
-final class TgOwner {
-  const TgOwner({required this.id, required this.message});
-  final int id;
+/// Who wrote to the bot. [user] holds what they typed, not cleaned.
+final class TgWriter {
+  const TgWriter({
+    required this.user,
+    required this.message,
+    this.code = false,
+  });
+  final TgUser user;
+
+  /// The newest of their messages; with [code], the one that holds it.
   final int message;
+
+  /// Sent the code of the link.
+  final bool code;
 }
+
+/// [next] is where the next ask starts.
+typedef TgWriters = ({List<TgWriter> writers, TgMark next});
 
 final class TgFile {
   const TgFile({

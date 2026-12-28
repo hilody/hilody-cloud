@@ -116,7 +116,13 @@ final class FakeTelegram {
   final unanswered = <int>{};
   final asked = <List<int>>[];
 
-  /// `/start` messages: the sender, its id, the text, its place in the box.
+  /// Who writes to the bot, where the default name will not do.
+  final people = <int, TgUser>{};
+
+  /// The `pts` each `startedBy` asked from.
+  final askedFrom = <int>[];
+
+  /// What [start] sent: the sender, its id, the text, its place in the box.
   final starts = <({int user, int message, String text, int at})>[];
 
   void join(
@@ -787,14 +793,30 @@ final class FakeTelegramClient implements TelegramClient {
   }
 
   @override
-  Future<TgOwner?> startedBy(String code, TgMark since) async {
+  Future<TgWriters> startedBy(String code, TgMark since) async {
     await _asBot('startedBy');
-    for (final start in _server.starts) {
-      if (start.at >= since.pts && start.text == '/start $code') {
-        return TgOwner(id: start.user, message: start.message);
-      }
+    _server.askedFrom.add(since.pts);
+    const box = (kind: TgChatKind.user, id: 0);
+    if (_server.logTooLong.contains(box)) {
+      return (
+        writers: const <TgWriter>[],
+        next: TgMark(_server._log(box).length + 1),
+      );
     }
-    return null;
+    final writers = <int, TgWriter>{};
+    for (final start in _server.starts) {
+      if (start.at < since.pts) continue;
+      final writer = TgWriter(
+        user:
+            _server.people[start.user] ??
+            TgUser(id: start.user, name: 'Fake person'),
+        message: start.message,
+        code: start.text == '/start $code',
+      );
+      if (writer.code) return (writers: [writer], next: since);
+      writers[start.user] = writer;
+    }
+    return (writers: [...writers.values], next: since);
   }
 
   @override

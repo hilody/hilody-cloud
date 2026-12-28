@@ -16,7 +16,7 @@ use grammers_mtsender::{InvocationError, RpcError};
 use grammers_session::types::DcOption;
 use grammers_tl_types::{self as tl, functions as f, Deserializable, Identifiable, Serializable};
 use telegram_core::client::types::{
-    ChatId, ChatKind, SignInStep, TgFilter, TgReportOutcome, TgReportStep,
+    ChatId, ChatKind, SignInStep, TgFilter, TgMark, TgReportOutcome, TgReportStep, TgWriters,
 };
 use telegram_core::client::{Client, Config, Failure, FailureKind};
 use telegram_core::connection::Limits;
@@ -1210,8 +1210,12 @@ async fn a_bot_follows_the_change_logs() {
     let changes = client.changes(owner, since).await.unwrap();
     assert_eq!((changes.files.len(), changes.deleted), (1, vec![2]));
     assert_eq!((changes.next.pts, changes.done), (8, true));
-    let started = client.started_by("code", since).await.unwrap().unwrap();
-    assert_eq!((started.id, started.message), (5, 6));
+    let started = client.started_by("code", since).await.unwrap().writers;
+    assert_eq!(started.len(), 1);
+    assert_eq!(
+        (started[0].user.id, started[0].message, started[0].code),
+        (5, 6, true)
+    );
     let changes = client.changes(channel, since).await.unwrap();
     assert_eq!(
         (changes.files.len(), changes.next.pts, changes.done),
@@ -1219,6 +1223,129 @@ async fn a_bot_follows_the_change_logs() {
     );
     let nobody = client.chat_of(Some("nobody"), None).await;
     assert_eq!(kind(nobody), Some(FailureKind::NotFound));
+}
+
+fn said(id: i32, peer: tl::enums::Peer, text: &str) -> tl::enums::Message {
+    let mut said = message(id, peer, 0);
+    said.message = text.into();
+    said.into()
+}
+
+fn private_box(messages: Vec<tl::enums::Message>, users: Vec<tl::enums::User>) -> Option<Vec<u8>> {
+    Some(bytes(tl::enums::updates::Difference::Difference(
+        tl::types::updates::Difference {
+            new_messages: messages,
+            new_encrypted_messages: Vec::new(),
+            other_updates: Vec::new(),
+            chats: Vec::new(),
+            users,
+            state: tl::types::updates::State {
+                pts: 60,
+                qts: 0,
+                date: 9,
+                seq: 0,
+                unread_count: 0,
+            }
+            .into(),
+        },
+    )))
+}
+
+fn person(id: i64, name: &str, bot: bool) -> tl::enums::User {
+    let mut person = user(id);
+    person.first_name = Some(name.into());
+    person.username = Some(format!("{name}_u"));
+    person.bot = bot;
+    person.into()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn who_wrote_without_the_code_is_named_and_the_code_names_one() {
+    let server = Server::new();
+    let mut own = message(4, user_peer(9), 0);
+    own.out = true;
+    let group: tl::enums::Peer = tl::types::PeerChat { chat_id: 3 }.into();
+    let talk = vec![
+        said(1, user_peer(5), "/start"),
+        said(2, group, "/start code"),
+        said(3, user_peer(8), "/start code"),
+        own.into(),
+        said(5, user_peer(6), "hi"),
+        said(6, user_peer(5), "/start other"),
+    ];
+    let users = vec![
+        person(5, "Ann", false),
+        person(6, "Bob", false),
+        person(8, "Robot", true),
+        person(9, "Own", false),
+    ];
+    server.on(BOX, private_box(talk.clone(), users.clone()));
+    let mut with_code = talk;
+    with_code.push(said(7, user_peer(6), "/start code"));
+    server.on(BOX, private_box(with_code, users));
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let since = TgMark {
+        pts: 3,
+        qts: 0,
+        date: 9,
+    };
+    let heard = |found: &TgWriters| -> Vec<(i64, String, Option<String>, i32, bool)> {
+        found
+            .writers
+            .iter()
+            .map(|w| {
+                let user = &w.user;
+                (
+                    user.id,
+                    user.name.clone(),
+                    user.username.clone(),
+                    w.message,
+                    w.code,
+                )
+            })
+            .collect()
+    };
+    let found = client.started_by("code", since).await.unwrap();
+    assert_eq!(
+        heard(&found),
+        [
+            (5, "Ann".into(), Some("Ann_u".into()), 6, false),
+            (6, "Bob".into(), Some("Bob_u".into()), 5, false),
+        ]
+    );
+    assert_eq!(found.next, since);
+    let found = client.started_by("code", since).await.unwrap();
+    assert_eq!(
+        heard(&found),
+        [(6, "Bob".into(), Some("Bob_u".into()), 7, true)]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn past_a_lost_part_of_the_box_the_new_mark_is_read_and_kept() {
+    let server = Server::new();
+    server.on(
+        BOX,
+        Some(bytes(tl::enums::updates::Difference::TooLong(
+            tl::types::updates::DifferenceTooLong { pts: 50 },
+        ))),
+    );
+    server.on(
+        BOX,
+        private_box(
+            vec![said(8, user_peer(5), "/start code")],
+            vec![person(5, "Ann", false)],
+        ),
+    );
+    let (client, _) = opened(&server, Kind::Bot).await;
+    let since = TgMark {
+        pts: 3,
+        qts: 0,
+        date: 9,
+    };
+    let found = client.started_by("code", since).await.unwrap();
+    assert_eq!(found.writers.len(), 1);
+    assert_eq!(found.next.pts, 50);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

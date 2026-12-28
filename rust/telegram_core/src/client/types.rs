@@ -36,7 +36,8 @@ hidden!(
     SignInStep,
     TgChatPage,
     TgSponsored,
-    TgOwner
+    TgWriter,
+    TgWriters
 );
 
 #[derive(Clone, PartialEq, Eq)]
@@ -144,9 +145,19 @@ pub struct TgChanges {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct TgOwner {
-    pub id: i64,
+pub struct TgWriter {
+    pub user: TgUser,
+    /// The newest of their messages; with `code`, the one that holds it.
     pub message: i32,
+    /// Sent the code of the link.
+    pub code: bool,
+}
+
+/// Who wrote to the bot, and where the next ask starts.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgWriters {
+    pub writers: Vec<TgWriter>,
+    pub next: TgMark,
 }
 
 /// Where the bytes of a file are: what `part` and `thumbnail` read it by.

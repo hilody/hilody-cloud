@@ -1,13 +1,16 @@
 //! What a bot reads.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Mutex, PoisonError};
 
 use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
 
 use super::account::id_of;
 use super::convert::{self, Facts, Rules};
-use super::types::{ChatId, ChatKind, TgChanges, TgChat, TgFile, TgIdPage, TgMark, TgOwner};
+use super::types::{
+    ChatId, ChatKind, TgChanges, TgChat, TgFile, TgIdPage, TgMark, TgUser, TgWriter, TgWriters,
+};
 use super::{Client, Failure, FailureKind};
 use crate::bot::{self, Refused};
 use crate::error::TgError;
@@ -32,9 +35,88 @@ struct Box_ {
     messages: Vec<tl::enums::Message>,
     updates: Vec<tl::enums::Update>,
     chats: Vec<tl::enums::Chat>,
+    users: Vec<tl::enums::User>,
     next: TgMark,
     done: bool,
     too_long: bool,
+}
+
+/// Prints the name an update request was refused with, which [`Failure`] drops,
+/// at the 1st, 2nd, 4th, 8th... time in a row.
+// shortcut: stderr, which only a desktop terminal shows; a logger once Android
+// must show it too.
+fn told<T>(method: &str, result: Result<T, TgError>) -> Result<T, TgError> {
+    static REFUSED: Mutex<(String, u32)> = Mutex::new((String::new(), 0));
+    let mut last = REFUSED.lock().unwrap_or_else(PoisonError::into_inner);
+    match &result {
+        Err(TgError::Rpc { name, .. }) => {
+            if last.0 != *name {
+                *last = (name.clone(), 0);
+            }
+            last.1 = last.1.saturating_add(1);
+            if last.1.is_power_of_two() {
+                eprintln!("telegram: {method} refused: {name} ({} in a row)", last.1);
+            }
+        }
+        Err(_) => {}
+        Ok(_) => *last = (String::new(), 0),
+    }
+    result
+}
+
+/// Adds who wrote to the bot in a private chat to `found`, each once, in the
+/// order of their first message. At `/start <code>` its sender alone is left,
+/// and this answers true. Bots, the bot itself and groups are left out.
+fn add_writers(
+    found: &mut Vec<TgWriter>,
+    messages: &[tl::enums::Message],
+    users: &[tl::enums::User],
+    code: &str,
+) -> bool {
+    let wanted = format!("/start {code}");
+    for message in messages {
+        let tl::enums::Message::Message(m) = message else {
+            continue;
+        };
+        let tl::enums::Peer::User(peer) = &m.peer_id else {
+            continue;
+        };
+        if m.out {
+            continue;
+        }
+        let known = users.iter().find_map(|user| match user {
+            tl::enums::User::User(user) if user.id == peer.user_id => Some(user),
+            _ => None,
+        });
+        if known.is_some_and(|user| user.bot) {
+            continue;
+        }
+        let code = m.message == wanted;
+        let user = match known {
+            Some(user) => convert::user(user.clone()),
+            // The code alone names the owner; a question needs somebody to show.
+            None if code => TgUser {
+                id: peer.user_id,
+                name: String::new(),
+                username: None,
+            },
+            None => continue,
+        };
+        let writer = TgWriter {
+            user,
+            message: m.id,
+            code,
+        };
+        if code {
+            *found = vec![writer];
+            return true;
+        }
+        match found.iter_mut().find(|w| w.user.id == writer.user.id) {
+            Some(earlier) => earlier.message = earlier.message.max(m.id),
+            None => found.push(writer),
+        }
+    }
+    false
 }
 
 fn mark_of(state: tl::enums::updates::State) -> TgMark {
@@ -200,7 +282,8 @@ impl Client {
             let link = self.signed_in()?;
             let Some(chat) = channel else {
                 let request = f::updates::GetState {};
-                return Ok(mark_of(link.connection.invoke(None, &request).await?));
+                let state = link.connection.invoke(None, &request).await;
+                return Ok(mark_of(told("updates.getState", state)?));
             };
             self.meet(chat).await?;
             let request = f::channels::GetFullChannel {
@@ -268,11 +351,13 @@ impl Client {
             messages: Vec::new(),
             updates: Vec::new(),
             chats: Vec::new(),
+            users: Vec::new(),
             next,
             done,
             too_long,
         };
-        Ok(match link.connection.invoke(None, &request).await? {
+        let difference = link.connection.invoke(None, &request).await;
+        Ok(match told("updates.getDifference", difference)? {
             Difference::Empty(e) => empty(
                 TgMark {
                     date: e.date,
@@ -285,6 +370,7 @@ impl Client {
                 messages: d.new_messages,
                 updates: d.other_updates,
                 chats: d.chats,
+                users: d.users,
                 next: mark_of(d.state),
                 done: true,
                 too_long: false,
@@ -298,6 +384,7 @@ impl Client {
                     messages: d.new_messages,
                     updates: d.other_updates,
                     chats: d.chats,
+                    users: d.users,
                     next,
                     done: false,
                     too_long: false,
@@ -344,21 +431,26 @@ impl Client {
         })
     }
 
-    /// The first `/start <code>` sent to the bot after `since`, if any.
-    pub async fn started_by(&self, code: &str, since: TgMark) -> Result<Option<TgOwner>, Failure> {
+    /// Who wrote to the bot after `since`: only the sender of `/start <code>`
+    /// once it is there. Past a part of the box that is gone, `next` moves, and
+    /// the caller asks from it: the old mark would be refused again, with a
+    /// newer place that skips what came in between.
+    pub async fn started_by(&self, code: &str, since: TgMark) -> Result<TgWriters, Failure> {
         self.run(async {
-            let mut since = since;
+            let mut at = since;
+            let mut next = since;
+            let mut writers = Vec::new();
             for _ in 0..PAGES {
-                let page = self.box_page(since).await?;
-                if let Some((id, message)) = bot::start_owner(&page.messages, code) {
-                    return Ok(Some(TgOwner { id, message }));
+                let page = self.box_page(at).await?;
+                if page.too_long {
+                    next = page.next;
                 }
-                if page.done || page.too_long {
+                if add_writers(&mut writers, &page.messages, &page.users, code) || page.done {
                     break;
                 }
-                since = page.next;
+                at = page.next;
             }
-            Ok(None)
+            Ok(TgWriters { writers, next })
         })
         .await
     }

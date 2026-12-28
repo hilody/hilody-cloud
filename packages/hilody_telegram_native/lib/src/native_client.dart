@@ -293,10 +293,21 @@ final class NativeTelegramClient implements TelegramClient {
       });
 
   @override
-  Future<TgOwner?> startedBy(String code, TgMark since) => _run((bridge) async {
-    final owner = await bridge.startedBy(code: code, since: markDto(since));
-    return owner == null ? null : TgOwner(id: owner.id, message: owner.message);
-  });
+  Future<TgWriters> startedBy(String code, TgMark since) =>
+      _run((bridge) async {
+        final found = await bridge.startedBy(code: code, since: markDto(since));
+        return (
+          writers: [
+            for (final writer in found.writers)
+              TgWriter(
+                user: userOf(writer.user),
+                message: writer.message,
+                code: writer.code,
+              ),
+          ],
+          next: markOf(found.next),
+        );
+      });
 
   @override
   Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics) => _run(
