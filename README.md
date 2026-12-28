@@ -137,6 +137,32 @@ installed app was built from exactly this code.
 - It holds no keys or secrets.
 - It never logs addresses or sign-in data.
 
+## Adding a source
+
+1. A source is a new package, in this repository or in one of your own. It only needs
+   `hilody_source_api`.
+2. Implement `CloudSource` and `StorageProvider`, choose the traits, and add an
+   optional interface (`RemoteScanProvider`, `SongRefreshProvider`, `SignOutProvider`,
+   `ClosableProvider`, …) when the source can do what it says.
+3. The shape of a locator is at `scansIntoLibrary` and `songsDirectlyInFolder` in
+   [`cloud_source.dart`](packages/hilody_source_api/lib/src/cloud/cloud_source.dart).
+4. Call these from the tests, from `package:hilody_source_api/testing.dart`. Each
+   throws a `StateError` that names the broken rule.
+
+   | Your source | Check |
+   |---|---|
+   | Any | `checkSource`, `checkOpenRange` |
+   | `scansIntoLibrary` | `checkScan` |
+   | `browseView` is `folder` | `checkFolderBrowse` |
+   | Has `SignOutProvider` | `checkSignOut` |
+
+5. Pages of its own go in a separate Flutter package that uses `hilody_ui`.
+6. A build registers it with
+   `ExtensionRegistry.addCloudSource(CloudSourceEntry(...))`. Set the seven required
+   fields, and an optional one only where the common text is wrong.
+7. The app has to change only when a hook is missing, or when the source shows a bug
+   in the shared scanning, playing or browsing.
+
 ## Checks
 
 Dart 3.13.3 and bash 4 or newer; no Flutter needed, except for
