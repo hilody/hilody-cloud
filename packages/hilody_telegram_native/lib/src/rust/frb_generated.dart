@@ -221,7 +221,7 @@ abstract class TelegramRustLibApi extends BaseApi {
     required List<int> randomId,
   });
 
-  Future<OwnerDto?> crateApiClientBridgeClientStartedBy({
+  Future<WritersDto> crateApiClientBridgeClientStartedBy({
     required BridgeClient that,
     required String code,
     required MarkDto since,
@@ -1283,7 +1283,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
-  Future<OwnerDto?> crateApiClientBridgeClientStartedBy({
+  Future<WritersDto> crateApiClientBridgeClientStartedBy({
     required BridgeClient that,
     required String code,
     required MarkDto since,
@@ -1306,7 +1306,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_owner_dto,
+          decodeSuccessData: sse_decode_writers_dto,
           decodeErrorData: sse_decode_failure_dto,
         ),
         constMeta: kCrateApiClientBridgeClientStartedByConstMeta,
@@ -1661,12 +1661,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
-  OwnerDto dco_decode_box_autoadd_owner_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_owner_dto(raw);
-  }
-
-  @protected
   PasswordStepDto dco_decode_box_autoadd_password_step_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_password_step_dto(raw);
@@ -1979,6 +1973,12 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  List<WriterDto> dco_decode_list_writer_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_writer_dto).toList();
+  }
+
+  @protected
   MarkDto dco_decode_mark_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2034,12 +2034,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
-  OwnerDto? dco_decode_opt_box_autoadd_owner_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_owner_dto(raw);
-  }
-
-  @protected
   PasswordStepDto? dco_decode_opt_box_autoadd_password_step_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_password_step_dto(raw);
@@ -2073,18 +2067,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
-  }
-
-  @protected
-  OwnerDto dco_decode_owner_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return OwnerDto(
-      id: dco_decode_i_64(arr[0]),
-      message: dco_decode_i_32(arr[1]),
-    );
   }
 
   @protected
@@ -2280,6 +2262,31 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  WriterDto dco_decode_writer_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return WriterDto(
+      user: dco_decode_user_dto(arr[0]),
+      message: dco_decode_i_32(arr[1]),
+      code: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  WritersDto dco_decode_writers_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WritersDto(
+      writers: dco_decode_list_writer_dto(arr[0]),
+      next: dco_decode_mark_dto(arr[1]),
+    );
+  }
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
@@ -2415,12 +2422,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   MarkDto sse_decode_box_autoadd_mark_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_mark_dto(deserializer));
-  }
-
-  @protected
-  OwnerDto sse_decode_box_autoadd_owner_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_owner_dto(deserializer));
   }
 
   @protected
@@ -2822,6 +2823,18 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  List<WriterDto> sse_decode_list_writer_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WriterDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_writer_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   MarkDto sse_decode_mark_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_pts = sse_decode_i_32(deserializer);
@@ -2914,17 +2927,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
-  OwnerDto? sse_decode_opt_box_autoadd_owner_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_owner_dto(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   PasswordStepDto? sse_decode_opt_box_autoadd_password_step_dto(
     SseDeserializer deserializer,
   ) {
@@ -2992,14 +2994,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     } else {
       return null;
     }
-  }
-
-  @protected
-  OwnerDto sse_decode_owner_dto(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_id = sse_decode_i_64(deserializer);
-    var var_message = sse_decode_i_32(deserializer);
-    return OwnerDto(id: var_id, message: var_message);
   }
 
   @protected
@@ -3191,6 +3185,23 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  WriterDto sse_decode_writer_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_user = sse_decode_user_dto(deserializer);
+    var var_message = sse_decode_i_32(deserializer);
+    var var_code = sse_decode_bool(deserializer);
+    return WriterDto(user: var_user, message: var_message, code: var_code);
+  }
+
+  @protected
+  WritersDto sse_decode_writers_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_writers = sse_decode_list_writer_dto(deserializer);
+    var var_next = sse_decode_mark_dto(deserializer);
+    return WritersDto(writers: var_writers, next: var_next);
+  }
+
+  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -3356,15 +3367,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   void sse_encode_box_autoadd_mark_dto(MarkDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_mark_dto(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_owner_dto(
-    OwnerDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_owner_dto(self, serializer);
   }
 
   @protected
@@ -3707,6 +3709,18 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_writer_dto(
+    List<WriterDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_writer_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_mark_dto(MarkDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.pts, serializer);
@@ -3800,19 +3814,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_owner_dto(
-    OwnerDto? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_owner_dto(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_opt_box_autoadd_password_step_dto(
     PasswordStepDto? self,
     SseSerializer serializer,
@@ -3885,13 +3886,6 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     if (self != null) {
       sse_encode_list_prim_u_8_strict(self, serializer);
     }
-  }
-
-  @protected
-  void sse_encode_owner_dto(OwnerDto self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_64(self.id, serializer);
-    sse_encode_i_32(self.message, serializer);
   }
 
   @protected
@@ -4058,6 +4052,21 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_writer_dto(WriterDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_user_dto(self.user, serializer);
+    sse_encode_i_32(self.message, serializer);
+    sse_encode_bool(self.code, serializer);
+  }
+
+  @protected
+  void sse_encode_writers_dto(WritersDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_writer_dto(self.writers, serializer);
+    sse_encode_mark_dto(self.next, serializer);
   }
 }
 
@@ -4243,12 +4252,14 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
         randomId: randomId,
       );
 
-  Future<OwnerDto?> startedBy({required String code, required MarkDto since}) =>
-      TelegramRustLib.instance.api.crateApiClientBridgeClientStartedBy(
-        that: this,
-        code: code,
-        since: since,
-      );
+  Future<WritersDto> startedBy({
+    required String code,
+    required MarkDto since,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientStartedBy(
+    that: this,
+    code: code,
+    since: since,
+  );
 
   Future<SignInStepDto> submitCode({required String code}) => TelegramRustLib
       .instance

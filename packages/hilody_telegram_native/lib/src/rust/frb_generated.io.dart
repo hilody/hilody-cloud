@@ -93,9 +93,6 @@ abstract class TelegramRustLibApiImplPlatform
   MarkDto dco_decode_box_autoadd_mark_dto(dynamic raw);
 
   @protected
-  OwnerDto dco_decode_box_autoadd_owner_dto(dynamic raw);
-
-  @protected
   PasswordStepDto dco_decode_box_autoadd_password_step_dto(dynamic raw);
 
   @protected
@@ -203,6 +200,9 @@ abstract class TelegramRustLibApiImplPlatform
   List<TextLinkDto> dco_decode_list_text_link_dto(dynamic raw);
 
   @protected
+  List<WriterDto> dco_decode_list_writer_dto(dynamic raw);
+
+  @protected
   MarkDto dco_decode_mark_dto(dynamic raw);
 
   @protected
@@ -227,9 +227,6 @@ abstract class TelegramRustLibApiImplPlatform
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
-  OwnerDto? dco_decode_opt_box_autoadd_owner_dto(dynamic raw);
-
-  @protected
   PasswordStepDto? dco_decode_opt_box_autoadd_password_step_dto(dynamic raw);
 
   @protected
@@ -246,9 +243,6 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
-
-  @protected
-  OwnerDto dco_decode_owner_dto(dynamic raw);
 
   @protected
   PasswordStepDto dco_decode_password_step_dto(dynamic raw);
@@ -303,6 +297,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WriterDto dco_decode_writer_dto(dynamic raw);
+
+  @protected
+  WritersDto dco_decode_writers_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -372,9 +372,6 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   MarkDto sse_decode_box_autoadd_mark_dto(SseDeserializer deserializer);
-
-  @protected
-  OwnerDto sse_decode_box_autoadd_owner_dto(SseDeserializer deserializer);
 
   @protected
   PasswordStepDto sse_decode_box_autoadd_password_step_dto(
@@ -496,6 +493,9 @@ abstract class TelegramRustLibApiImplPlatform
   List<TextLinkDto> sse_decode_list_text_link_dto(SseDeserializer deserializer);
 
   @protected
+  List<WriterDto> sse_decode_list_writer_dto(SseDeserializer deserializer);
+
+  @protected
   MarkDto sse_decode_mark_dto(SseDeserializer deserializer);
 
   @protected
@@ -526,9 +526,6 @@ abstract class TelegramRustLibApiImplPlatform
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
-  OwnerDto? sse_decode_opt_box_autoadd_owner_dto(SseDeserializer deserializer);
-
-  @protected
   PasswordStepDto? sse_decode_opt_box_autoadd_password_step_dto(
     SseDeserializer deserializer,
   );
@@ -549,9 +546,6 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
-
-  @protected
-  OwnerDto sse_decode_owner_dto(SseDeserializer deserializer);
 
   @protected
   PasswordStepDto sse_decode_password_step_dto(SseDeserializer deserializer);
@@ -610,6 +604,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WriterDto sse_decode_writer_dto(SseDeserializer deserializer);
+
+  @protected
+  WritersDto sse_decode_writers_dto(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -703,12 +703,6 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   void sse_encode_box_autoadd_mark_dto(MarkDto self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_box_autoadd_owner_dto(
-    OwnerDto self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_box_autoadd_password_step_dto(
@@ -858,6 +852,12 @@ abstract class TelegramRustLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_writer_dto(
+    List<WriterDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_mark_dto(MarkDto self, SseSerializer serializer);
 
   @protected
@@ -897,12 +897,6 @@ abstract class TelegramRustLibApiImplPlatform
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_owner_dto(
-    OwnerDto? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_password_step_dto(
     PasswordStepDto? self,
     SseSerializer serializer,
@@ -934,9 +928,6 @@ abstract class TelegramRustLibApiImplPlatform
     Uint8List? self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_owner_dto(OwnerDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_password_step_dto(
@@ -1015,6 +1006,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_writer_dto(WriterDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_writers_dto(WritersDto self, SseSerializer serializer);
 }
 
 // Section: wire_class

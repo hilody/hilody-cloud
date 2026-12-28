@@ -103,7 +103,7 @@ abstract class BridgeClient implements RustOpaqueInterface {
 
   Future<void> sponsoredViewed({required List<int> randomId});
 
-  Future<OwnerDto?> startedBy({required String code, required MarkDto since});
+  Future<WritersDto> startedBy({required String code, required MarkDto since});
 
   Future<SignInStepDto> submitCode({required String code});
 
