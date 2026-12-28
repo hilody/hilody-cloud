@@ -23,22 +23,26 @@ Future<void> _loadFont(String family, List<String> files) async {
 
 /// The fonts of the app, so that widths are the real ones.
 Future<void> loadFonts() async {
-  final config = jsonDecode(
-    File('../../.dart_tool/package_config.json').readAsStringSync(),
-  ) as Map<String, Object?>;
-  final icons = [
+  // This package's own config: a root in it is absolute, or relative to the file.
+  final file = File('.dart_tool/package_config.json').absolute;
+  final config = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+  Uri root(String name) => [
     for (final p in (config['packages']! as List).cast<Map<String, Object?>>())
-      if (p['name'] == 'fluentui_system_icons') p['rootUri']! as String,
+      if (p['name'] == name) file.uri.resolve('${p['rootUri']}/'),
   ].single;
+  // The design system comes with the whole repository of the app, fonts too.
+  final fonts = root('hilody_ui').resolve('../../assets/fonts/');
   await _loadFont('Nunito', [
     for (final w in ['Regular', 'Medium', 'Bold'])
-      '../../assets/fonts/Nunito-$w.ttf',
+      fonts.resolve('Nunito-$w.ttf').toFilePath(),
   ]);
   await _loadFont('monospace', [
-    '../../assets/fonts/JetBrainsMono-Regular.ttf',
+    fonts.resolve('JetBrainsMono-Regular.ttf').toFilePath(),
   ]);
   await _loadFont('packages/fluentui_system_icons/FluentSystemIcons-Regular', [
-    '${Uri.parse(icons).toFilePath()}/lib/fonts/FluentSystemIcons-Regular.ttf',
+    root('fluentui_system_icons')
+        .resolve('lib/fonts/FluentSystemIcons-Regular.ttf')
+        .toFilePath(),
   ]);
 }
 
