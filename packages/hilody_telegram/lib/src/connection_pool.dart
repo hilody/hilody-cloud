@@ -280,6 +280,10 @@ final class TelegramConnection {
   /// The names of the folders asked for on this connection, by folder key.
   final names = <String, String>{};
 
+  /// The newest id found for the first page of a folder, until that page is
+  /// read.
+  final tops = <String, int>{};
+
   /// Reads of a block of messages still running, by chat and highest id.
   final loading = <(TgChatId, int), Future<void>>{};
 
