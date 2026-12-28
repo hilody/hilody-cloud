@@ -65,7 +65,13 @@ CloudSongItem songItem(String accountUid, TgFile file, String locator) =>
       revision: encodeRemoteRevision(remoteEntry(file, locator)),
       sizeBytes: file.size,
       sidecarsListed: true,
+      listedTitle: _said(file.title),
+      listedArtist: _said(file.performer),
+      listedDuration: file.duration == Duration.zero ? null : file.duration,
     );
+
+String? _said(String? text) =>
+    text == null || text.trim().isEmpty ? null : text;
 
 /// Where the scan of one folder stands: the text of its scan node.
 abstract base class ChatNode {

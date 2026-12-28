@@ -90,6 +90,19 @@ void main() {
     unwrap(await probe);
   }
 
+  test('the cover of a listed row asks for no message again', () async {
+    post(5);
+    post(6);
+    await level(null);
+    final files = (await level('c7')).files;
+    final asked = [rig.telegram.count('file'), rig.telegram.count('files')];
+    for (final song in files) {
+      unwrap(await provider.fetchCover(song.locator, cancel: cancel));
+    }
+    expect(files, hasLength(2));
+    expect([rig.telegram.count('file'), rig.telegram.count('files')], asked);
+  });
+
   test('lists Saved Messages, channels and groups, no private chat', () async {
     final top = await level(null);
     expect(
