@@ -83,6 +83,10 @@ final class CloudSongItem {
     this.coverLocator,
     this.coverRevision,
     this.sidecarsListed = false,
+    this.listedTitle,
+    this.listedArtist,
+    this.listedDuration,
+    this.listedCover = false,
   });
 
   final String accountUid;
@@ -100,6 +104,16 @@ final class CloudSongItem {
   /// so null [lrcLocator] / [coverLocator] means the sidecar is absent.
   final bool sidecarsListed;
 
+  /// What the listing says of a file whose tags nobody has read, to show and
+  /// play it by. Unlike [serverTags], not a substitute for reading them.
+  final String? listedTitle;
+  final String? listedArtist;
+  final Duration? listedDuration;
+
+  /// True when `StorageProvider.fetchCover` of [locator] answers a small
+  /// picture of the file, if it has one, cheap enough for a row on screen.
+  final bool listedCover;
+
   /// Returns a snapshot whose nested tag lists cannot be mutated by the caller.
   CloudSongItem frozen() {
     final tags = serverTags;
@@ -115,6 +129,10 @@ final class CloudSongItem {
       coverLocator: coverLocator,
       coverRevision: coverRevision,
       sidecarsListed: sidecarsListed,
+      listedTitle: listedTitle,
+      listedArtist: listedArtist,
+      listedDuration: listedDuration,
+      listedCover: listedCover,
       serverTags: tags.frozen(),
     );
   }

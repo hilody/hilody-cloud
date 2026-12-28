@@ -445,6 +445,67 @@ void main() {
   });
 
   group('the songs of a chat', () {
+    test('a row says what Telegram knows of the song, and its cover asks '
+        'for no message again', () async {
+      for (final id in [5, 6]) {
+        rig.telegram.post(
+          TgFile(
+            chat: channel,
+            message: id,
+            documentId: id,
+            size: 3,
+            mimeType: 'audio/mpeg',
+            name: 'song$id.mp3',
+            title: id == 6 ? 'Fake title' : '  ',
+            performer: id == 6 ? 'Fake artist' : '',
+            duration: id == 6 ? const Duration(seconds: 90) : Duration.zero,
+          ),
+          [1, 2, 3],
+        );
+      }
+      await add('t.me/c/7/6');
+      final files = (await level('c7')).files;
+      expect(
+        [
+          for (final song in files)
+            (song.listedTitle, song.listedArtist, song.listedDuration),
+        ],
+        [
+          ('Fake title', 'Fake artist', const Duration(seconds: 90)),
+          (null, null, null),
+        ],
+      );
+      expect([for (final song in files) song.listedCover], [true, true]);
+      // What the app may read tags from stays unsaid.
+      expect(files.first.serverTags, isNull);
+      final reads = [
+        rig.telegram.count('file'),
+        rig.telegram.count('messagesById'),
+      ];
+      for (final song in files) {
+        unwrap(await provider.fetchCover(song.locator, cancel: cancel));
+      }
+      expect([
+        rig.telegram.count('file'),
+        rig.telegram.count('messagesById'),
+      ], reads);
+      expect(rig.telegram.count('thumbnail'), 2);
+
+      // The connection closes and takes the messages with it.
+      await Rig.close(provider);
+      await rig.time.pass(const Duration(seconds: 61));
+      provider = rig.open();
+      await Future.wait([
+        for (final song in files)
+          provider.fetchCover(song.locator, cancel: cancel).then(unwrap),
+      ]);
+      expect(rig.telegram.count('thumbnail'), 4);
+      expect(
+        [rig.telegram.count('file'), rig.telegram.count('messagesById')],
+        [reads.first, reads.last + 1],
+      );
+    });
+
     Future<void> known(int top) async {
       rig.login.value = {
         'key': 'fake-key',

@@ -303,6 +303,8 @@ void main() {
 
   test('the cover is the thumbnail, and there are no lyrics', () async {
     rig.telegram.cover = Uint8List.fromList([1, 2]);
+    // A block of messages is read of a chat the bot is in only.
+    rig.telegram.join(channel, 'Fake channel');
     final cancel = CancelToken();
     expect(unwrap(await provider.fetchCover(locator, cancel: cancel)), [1, 2]);
     expect(unwrap(await provider.fetchLyrics(locator, cancel: cancel)), isNull);
