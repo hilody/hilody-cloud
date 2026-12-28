@@ -164,7 +164,7 @@ installed app was built from exactly this code.
 5. Pages of its own go in a separate Flutter package that uses `hilody_ui`.
 6. A build registers it with
    `ExtensionRegistry.addCloudSource(CloudSourceEntry(...))`. Set the seven required
-   fields, and an optional one only where the common text is wrong.
+   fields; the comment of each optional one says when a source needs it.
 7. The app has to change only when a hook is missing, or when the source shows a bug
    in the shared scanning, playing or browsing.
 
