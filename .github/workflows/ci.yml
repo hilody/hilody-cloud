@@ -128,6 +128,31 @@ jobs:
             exit 1
           fi
 
+  pages:
+    name: hilody_telegram_ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/hilody_telegram_ui
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The Flutter version of the app.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.4
+          channel: stable
+
+      - name: Resolve
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+
+      - name: Tests
+        run: flutter test
+
   # The smallest app that takes the package loads the real library.
   native-linux:
     name: Native library on Linux
@@ -224,7 +249,7 @@ jobs:
   # real result. Do not "fix" this with `!cancelled()`.
   gate:
     name: Gate
-    needs: [check, rust, native, native-linux, native-android]
+    needs: [check, rust, native, pages, native-linux, native-android]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
