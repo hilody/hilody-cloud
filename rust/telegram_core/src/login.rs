@@ -200,7 +200,7 @@ impl From<TgError> for LoginError {
         match error {
             TgError::RateLimited { seconds } => Self::RateLimited { seconds },
             TgError::Frozen => Self::Frozen,
-            TgError::Network | TgError::Closed => Self::Unreachable,
+            TgError::Network | TgError::Transport { .. } | TgError::Closed => Self::Unreachable,
             TgError::Rpc { code, name } => match name.as_str() {
                 "PHONE_NUMBER_INVALID" => Self::PhoneInvalid,
                 "PHONE_NUMBER_BANNED" => Self::PhoneBanned,

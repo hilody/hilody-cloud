@@ -2202,9 +2202,11 @@ impl SseDecode for crate::api::types::FailureDto {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_kind = <crate::api::types::FailureKindDto>::sse_decode(deserializer);
         let mut var_seconds = <u32>::sse_decode(deserializer);
+        let mut var_code = <i32>::sse_decode(deserializer);
         return crate::api::types::FailureDto {
             kind: var_kind,
             seconds: var_seconds,
+            code: var_code,
         };
     }
 }
@@ -3308,6 +3310,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::FailureDto {
         [
             self.kind.into_into_dart().into_dart(),
             self.seconds.into_into_dart().into_dart(),
+            self.code.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3949,6 +3952,7 @@ impl SseEncode for crate::api::types::FailureDto {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::types::FailureKindDto>::sse_encode(self.kind, serializer);
         <u32>::sse_encode(self.seconds, serializer);
+        <i32>::sse_encode(self.code, serializer);
     }
 }
 

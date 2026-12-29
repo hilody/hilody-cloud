@@ -328,7 +328,8 @@ impl Connection {
                 return Err(TgError::Timeout);
             };
             let (pool, handle) = acquired?;
-            let attempt = deadline.min(Instant::now() + self.limits.request);
+            let started = Instant::now();
+            let attempt = deadline.min(started + self.limits.request);
             match timeout_at(attempt, handle.raw_invoke_in_dc(dc, body.clone())).await {
                 Ok(Ok(answer)) => {
                     return R::Return::from_bytes(&answer).map_err(|_| TgError::Protocol)
@@ -355,8 +356,10 @@ impl Connection {
                         }
                     }
                     let again = resend && !resent;
-                    if again && is_server_fault(&error) && Instant::now() + RESEND_PAUSE < deadline
-                    {
+                    // Only with time for a second answer as slow as this one: the
+                    // deadline would hide what the server said.
+                    let room = RESEND_PAUSE + started.elapsed() * 2;
+                    if again && is_server_fault(&error) && Instant::now() + room < deadline {
                         resent = true;
                         tokio::time::sleep(RESEND_PAUSE).await;
                         continue;
@@ -365,7 +368,10 @@ impl Connection {
                     let error = TgError::from_invocation(error, dc == home);
                     // After a network error the pool may still hold the dead
                     // connection, and the next request would be lost in it.
-                    if matches!(error, TgError::LoginRequired(_) | TgError::Network) {
+                    if matches!(
+                        error,
+                        TgError::LoginRequired(_) | TgError::Network | TgError::Transport { .. }
+                    ) {
                         let discarded = timeout_at(deadline, self.discard(dc, pool)).await;
                         // The login is gone for every datacenter.
                         if matches!(error, TgError::LoginRequired(_)) && discarded == Ok(true) {

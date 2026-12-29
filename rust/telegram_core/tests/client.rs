@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use common::fake::{attached, bytes, channel, channel_peer, document, found, group, message, user};
 use common::stand::{code_sent_after, rpc_error, rpc_error_of, signed_in, Server, HASH};
+use grammers_mtproto::transport;
 use grammers_mtsender::{InvocationError, RpcError};
 use grammers_session::types::DcOption;
 use grammers_tl_types::{self as tl, functions as f, Deserializable, Identifiable, Serializable};
@@ -318,11 +319,11 @@ async fn a_moved_account_is_followed_and_stored_before_the_answer() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_goes_once_more_after_a_cut_or_a_fault_of_the_server() {
-    // `None`: the connection is cut.
-    for fault in [
-        None,
-        rpc_error_of(500, "INTERNAL"),
-        rpc_error_of(-503, "Timeout"),
+    // `None`: the connection is cut, which has no number.
+    for (fault, code) in [
+        (None, 0),
+        (rpc_error_of(500, "INTERNAL"), 500),
+        (rpc_error_of(-503, "Timeout"), -503),
     ] {
         let fail = |server: &Server, method| match &fault {
             Some(answer) => server.on(method, Some(answer.clone())),
@@ -340,7 +341,8 @@ async fn a_read_goes_once_more_after_a_cut_or_a_fault_of_the_server() {
         fail(&server, USERS);
         fail(&server, OUT);
         let (client, _) = opened(&server, Kind::Account).await;
-        assert_eq!(kind(client.me().await), Some(FailureKind::Network));
+        let failed = client.me().await.err().unwrap();
+        assert_eq!((failed.kind, failed.code), (FailureKind::Network, code));
         assert_eq!(server.count(USERS), 2);
         assert_eq!(kind(client.log_out().await), Some(FailureKind::Network));
         assert_eq!(server.count(OUT), 1);
@@ -349,14 +351,20 @@ async fn a_read_goes_once_more_after_a_cut_or_a_fault_of_the_server() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refusal_or_a_rate_limit_is_not_sent_again() {
-    for (answer, wanted) in [
-        (rpc_error("SOMETHING_NEW"), FailureKind::Network),
-        (rpc_error_of(420, "FLOOD_WAIT_7"), FailureKind::RateLimited),
+    for (answer, wanted, code) in [
+        (rpc_error("SOMETHING_NEW"), FailureKind::Network, 400),
+        // The wait says it all.
+        (
+            rpc_error_of(420, "FLOOD_WAIT_7"),
+            FailureKind::RateLimited,
+            0,
+        ),
     ] {
         let server = Server::new();
         server.on(USERS, answer);
         let (client, _) = opened(&server, Kind::Account).await;
-        assert_eq!(kind(client.me().await), Some(wanted));
+        let failed = client.me().await.err().unwrap();
+        assert_eq!((failed.kind, failed.code), (wanted, code));
         assert_eq!(server.count(USERS), 1);
     }
 }
@@ -414,6 +422,12 @@ fn only_the_fault_of_one_chat_can_cost_its_songs() {
     }
     assert_eq!(of(500, "INTERNAL"), K::Network);
     assert_eq!(of(-503, "Timeout"), K::Network);
+    // A transport error has its number too, and it outlives `shared`, which the
+    // request of the account goes through.
+    let status = transport::Error::BadStatus { status: 429 };
+    let cut = TgError::from_invocation(InvocationError::Transport(status), true);
+    let failed = Failure::from(cut);
+    assert_eq!((failed.kind, failed.code), (K::Network, 429));
     for error in [TgError::NotAllowed, TgError::SessionStore, TgError::Network] {
         assert_eq!(Failure::from(error).kind, K::Network);
     }
@@ -1177,6 +1191,8 @@ async fn parts_and_previews_of_a_file_are_read() {
     server.on(IN_CHANNEL, answer(vec![posted.into()], Vec::new()));
     server.on(FILE, file_bytes(b"abc"));
     server.on(FILE, rpc_error("FILE_REFERENCE_EXPIRED"));
+    server.on(FILE, rpc_error("LOCATION_INVALID"));
+    server.on(FILE, rpc_error_of(401, "SOMETHING_NEW"));
     let (client, _) = opened(&server, Kind::Account).await;
     let file = client.file(known(&client, 1), 2).await.unwrap().unwrap();
     assert_eq!(client.thumbnail(&file).await.unwrap().unwrap(), b"abc");
@@ -1188,7 +1204,12 @@ async fn parts_and_previews_of_a_file_are_read() {
     }
     let expired = client.part(&file, 0, 1024).await;
     assert_eq!(kind(expired), Some(FailureKind::FileReferenceExpired));
-    assert_eq!(server.count(FILE), 2);
+    // Refused: this file is at fault. Not so with an error of the login.
+    let refused = client.part(&file, 0, 1024).await;
+    assert_eq!(kind(refused), Some(FailureKind::Protocol));
+    let unknown = client.part(&file, 0, 1024).await;
+    assert_eq!(kind(unknown), Some(FailureKind::Network));
+    assert_eq!(server.count(FILE), 4);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

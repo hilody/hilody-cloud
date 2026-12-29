@@ -1783,11 +1783,12 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   FailureDto dco_decode_failure_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return FailureDto(
       kind: dco_decode_failure_kind_dto(arr[0]),
       seconds: dco_decode_u_32(arr[1]),
+      code: dco_decode_i_32(arr[2]),
     );
   }
 
@@ -2555,7 +2556,8 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_failure_kind_dto(deserializer);
     var var_seconds = sse_decode_u_32(deserializer);
-    return FailureDto(kind: var_kind, seconds: var_seconds);
+    var var_code = sse_decode_i_32(deserializer);
+    return FailureDto(kind: var_kind, seconds: var_seconds, code: var_code);
   }
 
   @protected
@@ -3477,6 +3479,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_failure_kind_dto(self.kind, serializer);
     sse_encode_u_32(self.seconds, serializer);
+    sse_encode_i_32(self.code, serializer);
   }
 
   @protected

@@ -189,11 +189,16 @@ enum CodeViaDto { app, sms, call, email, fragment }
 class FailureDto implements FrbException {
   final FailureKindDto kind;
   final int seconds;
+  final int code;
 
-  const FailureDto({required this.kind, required this.seconds});
+  const FailureDto({
+    required this.kind,
+    required this.seconds,
+    required this.code,
+  });
 
   @override
-  int get hashCode => kind.hashCode ^ seconds.hashCode;
+  int get hashCode => kind.hashCode ^ seconds.hashCode ^ code.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -201,7 +206,8 @@ class FailureDto implements FrbException {
       other is FailureDto &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
-          seconds == other.seconds;
+          seconds == other.seconds &&
+          code == other.code;
 }
 
 enum FailureKindDto {

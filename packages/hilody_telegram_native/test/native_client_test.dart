@@ -76,11 +76,13 @@ FileDto _fileDto(HandleDto handle, {bool full = true}) => FileDto(
   handle: handle,
 );
 
-Matcher _fails(TelegramFailureKind kind, [int seconds = 0]) => throwsA(
-  isA<TelegramFailure>()
-      .having((f) => f.kind, 'kind', kind)
-      .having((f) => f.seconds, 'seconds', seconds),
-);
+Matcher _fails(TelegramFailureKind kind, [int seconds = 0, int code = 0]) =>
+    throwsA(
+      isA<TelegramFailure>()
+          .having((f) => f.kind, 'kind', kind)
+          .having((f) => f.seconds, 'seconds', seconds)
+          .having((f) => f.code, 'code', code),
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -108,13 +110,13 @@ void main() {
     }
   });
 
-  test('each failure of the library keeps its kind and wait', () async {
+  test('each failure of the library keeps its kind, wait and code', () async {
     for (final kind in FailureKindDto.values) {
       bridge.answers[#me] = () =>
-          Future<UserDto>.error(FailureDto(kind: kind, seconds: 5));
+          Future<UserDto>.error(FailureDto(kind: kind, seconds: 5, code: -503));
       await expectLater(
         client.me(),
-        _fails(TelegramFailureKind.values.byName(kind.name), 5),
+        _fails(TelegramFailureKind.values.byName(kind.name), 5, -503),
       );
     }
   });
@@ -636,7 +638,7 @@ void main() {
 
     test('may be listened to again after it failed', () async {
       bridge.answers[#qrNext] = () => Future<SignInStepDto>.error(
-        const FailureDto(kind: FailureKindDto.network, seconds: 0),
+        const FailureDto(kind: FailureKindDto.network, seconds: 0, code: 0),
       );
       await expectLater(
         client.qr(),

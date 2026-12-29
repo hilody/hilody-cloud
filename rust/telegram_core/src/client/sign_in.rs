@@ -97,7 +97,10 @@ impl Client {
             Err(error) => {
                 // Without an answer the key may be signed in: `cancel_sign_in`
                 // takes it back.
-                if !matches!(error, TgError::Timeout | TgError::Network) {
+                if !matches!(
+                    error,
+                    TgError::Timeout | TgError::Network | TgError::Transport { .. }
+                ) {
                     link.connection.shutdown().await;
                     *locked(&self.pending) = None;
                 }
