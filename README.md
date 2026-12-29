@@ -40,6 +40,10 @@ The app will connect through the Telegram API.
 
 ### For the app's pages
 
+- `readsAtOnce:`, of either source: how many requests of a scan may be out at
+  once, 1 to 4, two when not given. It is read at each turn. Listing is still one
+  request at a time, a scan waits while a song plays or the user is waited for, and
+  after a rate limit a connection goes back to one until it closes.
 - `sponsoredThumbnail(file)` of an account: the still picture of
   `TgSponsored.media.file`, or null.
 - `SignInQr.left`: how long until the next link is asked for. No link is asked for

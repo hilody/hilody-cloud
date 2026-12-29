@@ -13,7 +13,12 @@ abstract base class TelegramCloudSource implements CloudSource {
   TelegramCloudSource(
     TelegramClientFactory clientFactory, {
     TelegramSchedule? schedule,
-  }) : pool = ConnectionPool(clientFactory, schedule: schedule);
+    int Function()? readsAtOnce,
+  }) : pool = ConnectionPool(
+         clientFactory,
+         schedule: schedule,
+         readsAtOnce: readsAtOnce,
+       );
 
   /// Shared with the sign-ins, so that a session is never on two connections.
   final ConnectionPool pool;
@@ -44,6 +49,7 @@ final class TelegramSource extends TelegramCloudSource {
     super.clientFactory, {
     required this.savedFolderName,
     super.schedule,
+    super.readsAtOnce,
     this.now = DateTime.now,
     this.onChats,
   });

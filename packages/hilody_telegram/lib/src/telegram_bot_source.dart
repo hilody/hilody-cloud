@@ -12,6 +12,7 @@ final class TelegramBotSource extends TelegramCloudSource {
     super.clientFactory, {
     required this.ownerFolderName,
     super.schedule,
+    super.readsAtOnce,
     this.now = DateTime.now,
   });
 

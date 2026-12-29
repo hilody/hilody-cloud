@@ -94,8 +94,14 @@ final class ScanMemory {
 /// login is never on two connections: the next one opens only after the last
 /// has fully closed, and fails when that does not happen in [closeLimit].
 final class ConnectionPool {
-  ConnectionPool(this._factory, {TelegramSchedule? schedule})
-    : _schedule = schedule ?? Timer.new;
+  ConnectionPool(
+    this._factory, {
+    TelegramSchedule? schedule,
+    int Function()? readsAtOnce,
+  }) : _schedule = schedule ?? Timer.new,
+       _readsAtOnce = readsAtOnce ?? _twoReads;
+
+  static int _twoReads() => 2;
 
   static const linger = Duration(seconds: 60);
   static const saveDelay = Duration(seconds: 1);
@@ -109,6 +115,7 @@ final class ConnectionPool {
 
   final TelegramClientFactory _factory;
   final TelegramSchedule _schedule;
+  final int Function() _readsAtOnce;
 
   /// The connections that take new users.
   final _shared = <_Key, TelegramConnection>{};
@@ -225,7 +232,7 @@ final class TelegramConnection {
   final _Key? _key;
   final StoredLogin? _store;
   final TelegramClient client;
-  final _gate = RequestGate();
+  late final _gate = RequestGate(_pool._readsAtOnce);
   final _closed = Completer<void>();
 
   /// Every form the login had here: tells that two connections have one key.
@@ -528,6 +535,10 @@ final class TelegramConnection {
         } catch (error) {
           final failure = asFailure(error);
           if (failure.kind == TelegramFailureKind.loginRequired) _fail(failure);
+          if (failure.kind == TelegramFailureKind.rateLimited &&
+              priority == SourcePriority.scan) {
+            _gate.slowDown();
+          }
           if (failure.kind != TelegramFailureKind.rateLimited ||
               priority == SourcePriority.scan ||
               waited ||
@@ -538,7 +549,7 @@ final class TelegramConnection {
           await pause(Duration(seconds: failure.seconds), cancel);
         }
       }
-    }),
+    }, paced: paced),
   );
 
   /// A scan lists slowly, for the whole session. The bytes of a file are not
