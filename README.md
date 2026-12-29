@@ -11,6 +11,7 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning, playing and the rules of sponsored messages over a test double, see [Telegram](#telegram). |
 | `hilody_telegram_native` | Builds the Telegram connection library for Android and Linux, and is the `TelegramClient` over it. |
 | `hilody_telegram_ui` | The pages of the Telegram sources. Flutter, outside the workspace with its own lock. |
+| `hilody_server_ui` | The sign-in form of a server of the user's own (Subsonic, WebDAV). Flutter, outside the workspace with its own lock. The app does not take it yet. |
 
 ## Telegram
 
@@ -140,8 +141,9 @@ installed app was built from exactly this code.
 - It imports no Flutter, no `dart:ui` and, of Hilody's packages, only
   `hilody_source_api` and itself.
 - It has no user interface. Pages go in a package of their own, `hilody_telegram_ui` for
-  the Telegram sources: the one exception to the first rule, it imports Flutter and, of
-  Hilody's packages, only `hilody_ui`, `hilody_source_api`, its source package and itself.
+  the Telegram sources and `hilody_server_ui` for the sign-in form of Subsonic and WebDAV:
+  the one exception to the first rule, they import Flutter and, of Hilody's packages, only
+  `hilody_ui`, `hilody_source_api`, their source package and themselves.
 - It holds no keys or secrets.
 - It never logs addresses or sign-in data.
 
@@ -176,8 +178,8 @@ installed app was built from exactly this code.
 ## Checks
 
 Dart 3.13.3 and bash 4 or newer; no Flutter needed, except for
-`hilody_telegram_native` and `hilody_telegram_ui`, which are outside the workspace and
-have their own locks.
+`hilody_telegram_native`, `hilody_telegram_ui` and `hilody_server_ui`, which are outside
+the workspace and have their own locks.
 
 After changing `rust/telegram_bridge/src/api`, run `flutter_rust_bridge_codegen generate`
 (2.13.0) in `packages/hilody_telegram_native` and commit what it makes; CI compares.
@@ -193,13 +195,14 @@ tool/check tests    # tests only
 (cd rust && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings &&
   cargo test --locked && cargo deny --locked check)
 (cd packages/hilody_telegram_ui && flutter pub get && flutter analyze --fatal-infos && flutter test)
+(cd packages/hilody_server_ui && flutter pub get && flutter analyze --fatal-infos && flutter test)
 ```
 
-`hilody_telegram_ui` takes `hilody_ui`, the design system of the app, from one commit of
-`hilody`'s `dev`, only for these checks: an app that takes the pages brings its own. To
-move to a newer one, raise the `ref` in the package's `pubspec.yaml`, run
+`hilody_telegram_ui` and `hilody_server_ui` take `hilody_ui`, the design system of the app,
+from one commit of `hilody`'s `dev`, only for these checks: an app that takes the pages
+brings its own. To move to a newer one, raise the `ref` in the package's `pubspec.yaml`, run
 `flutter pub get` there and commit the lock. The workflow `Pages on the newest app` runs
-the same checks every night on the newest `dev`; red means the pages need that.
+the same checks of both every night on the newest `dev`; red means the pages need that.
 
 In a debug build, which `cargo test` and CI use, no test contacts Telegram. With
 `cargo test --release` the `tg_probe` test `secrets.rs` pings the real servers. A test that
@@ -218,7 +221,8 @@ has to show up **before** it reaches `main`.
 
 1. Work on both at once: in a clone of `hilody` next to this one, point a
    `pubspec_overrides.yaml` at its root (git ignores it) to `../hilody-cloud/packages/…`.
-   To override `hilody_subsonic` or `hilody_webdav`, override `hilody_source_api` too.
+   To override `hilody_subsonic`, `hilody_webdav` or `hilody_server_ui`, override
+   `hilody_source_api` too.
 
    ```yaml
    dependency_overrides:
@@ -229,8 +233,8 @@ has to show up **before** it reaches `main`.
    ```
 
 2. Open a pull request here; CI is green.
-3. If it changes `lib/` of `hilody_source_api`, `hilody_subsonic` or `hilody_webdav`,
-   the packages the app uses, open a draft pull request in `hilody` that pins the last
+3. If it changes `lib/` of `hilody_source_api`, `hilody_subsonic`, `hilody_webdav` or
+   `hilody_server_ui`, the packages the app uses, open a draft pull request in `hilody` that pins the last
    commit of your branch. Every job passes except `Source pin` and `Gate`. Link the
    draft from your pull request here.
 4. A maintainer merges the pull request here.
