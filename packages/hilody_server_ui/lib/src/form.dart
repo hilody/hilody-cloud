@@ -24,7 +24,7 @@ class ServerAccountForm extends StatefulWidget {
     this.needsLogin = false,
     this.status,
     this.below,
-  });
+  }) : assert(account == null || prefill == null);
   final ServerKind kind;
   final ServerAccountApp app;
 

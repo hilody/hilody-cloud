@@ -1,5 +1,5 @@
 name: hilody_server_ui
-description: "Sign-in form of the sources with a server of the user's own. The app does not depend on it yet."
+description: "Sign-in form of the sources with a server of the user's own."
 publish_to: none
 
 # Not a member of the workspace: it needs Flutter, and flutter_test pins a

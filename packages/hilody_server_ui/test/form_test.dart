@@ -259,6 +259,44 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a filled in password typed again is kept from another server', (
+    tester,
+  ) async {
+    final app = FakeApp();
+    await open(
+      tester,
+      app,
+      prefill: (
+        address: 'http://nas.local',
+        username: 'lan',
+        password: 'secret',
+      ),
+    );
+    await type(tester, Field.address, 'http://other.local/a');
+    await type(tester, Field.password, 'secret');
+    await submit(tester);
+    expect(app.saves, isEmpty);
+    expect(valueOf(tester, Field.password), '');
+    expect(find.text(_reenter), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('an account written after the page is gone is not followed', (
+    tester,
+  ) async {
+    final app = FakeApp();
+    await open(tester, app);
+    await fill(tester);
+    await submit(tester);
+    app.saves.single.onCommit();
+    await tester.pumpWidget(const SizedBox());
+    app.saves.single.result.complete(ServerAdded('u1'));
+    await settle(tester);
+    expect(app.addedUids, isEmpty);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
   testWidgets('a password typed again goes to the new account', (tester) async {
     final app = FakeApp();
     await open(tester, app, account: saved);

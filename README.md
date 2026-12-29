@@ -11,7 +11,7 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning, playing and the rules of sponsored messages over a test double, see [Telegram](#telegram). |
 | `hilody_telegram_native` | Builds the Telegram connection library for Android and Linux, and is the `TelegramClient` over it. |
 | `hilody_telegram_ui` | The pages of the Telegram sources. Flutter, outside the workspace with its own lock. |
-| `hilody_server_ui` | The sign-in form of a server of the user's own (Subsonic, WebDAV). Flutter, outside the workspace with its own lock. The app does not take it yet. |
+| `hilody_server_ui` | The sign-in form of a server of the user's own (Subsonic, WebDAV). Flutter, outside the workspace with its own lock. |
 
 ## Telegram
 
