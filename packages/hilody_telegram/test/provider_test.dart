@@ -200,6 +200,21 @@ void main() {
     );
   });
 
+  test('a fault of the server keeps its status for the app', () async {
+    final response = unwrap(await ask());
+    rig.telegram.failures['part'] = [
+      const TelegramFailure(TelegramFailureKind.network, code: -503),
+    ];
+    await expectLater(
+      response.body.toList(),
+      throwsA(
+        isA<SourceError>()
+            .having((e) => e.kind, 'kind', SourceErrorKind.unreachable)
+            .having((e) => e.statusCode, 'statusCode', 503),
+      ),
+    );
+  });
+
   test('playback waits out a short rate limit in place', () async {
     rig.telegram.failures['part'] = [limited(3)];
     var answered = false;
