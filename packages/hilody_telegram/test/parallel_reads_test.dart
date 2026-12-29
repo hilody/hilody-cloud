@@ -112,18 +112,19 @@ void main() {
     expect(r.out, ['block']);
   });
 
-  test('after a rate limit one read at a time, until it closes', () async {
+  test('after a rate limit one read at a time, for an hour', () async {
     final r = await five();
     await r.answer(
       'a',
       const TelegramFailure(TelegramFailureKind.rateLimited, seconds: 3),
     );
-    expect(r.out, ['b'], reason: 'the second turn is gone');
-    for (final (done, next) in [('b', 'c'), ('c', 'd'), ('d', 'e')]) {
-      await r.answer(done);
-      expect(r.out, [next]);
-    }
-    await r.answer('e');
+    await r.answer('b');
+    expect(r.started, ['a', 'b'], reason: 'nothing is sent during the wait');
+    unawaited(r.ask('play', priority: SourcePriority.playback));
+    await pump();
+    expect(r.out, ['play'], reason: 'the wait is of scans only');
+    await r.answer('play');
+    await r.rig.time.pass(const Duration(seconds: 3));
 
     await r.rig.source.pool.release(r.connection);
     await r.rig.time.pass(ConnectionPool.linger);
@@ -131,7 +132,12 @@ void main() {
     unawaited(next.ask('f'));
     unawaited(next.ask('g'));
     await pump();
-    expect(next.out, ['f', 'g']);
+    expect(next.out, ['f'], reason: 'also on a new connection');
+    await next.rig.time.pass(ConnectionPool.slowFor);
+    await next.answer('f');
+    unawaited(next.ask('h'));
+    await pump();
+    expect(next.out, ['g', 'h']);
   });
 
   test('a limit on playing leaves the reads as they were', () async {

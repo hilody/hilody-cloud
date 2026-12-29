@@ -88,6 +88,13 @@ final class ScanMemory {
 
   /// When the chat list was last read for a chat and did not open it.
   final unopened = <TgChatId, DateTime>{};
+
+  /// The answer to every scan request until the wait Telegram asked for is over.
+  TelegramFailure? limit;
+
+  /// One scan request at a time: Telegram limited a scan not long ago.
+  bool slow = false;
+  Timer? _limited, _slowed;
 }
 
 /// One connection per account and sign-in, shared and counted. The key of a
@@ -112,6 +119,10 @@ final class ConnectionPool {
   static const scanGap = Duration(milliseconds: 500);
   static const scanBurst = 30;
   static const scanRest = Duration(minutes: 1);
+
+  /// How long a scan goes one request at a time after a rate limit. The next
+  /// pass often has a new connection, so the connection cannot keep it.
+  static const slowFor = Duration(hours: 1);
 
   final TelegramClientFactory _factory;
   final TelegramSchedule _schedule;
@@ -232,7 +243,7 @@ final class TelegramConnection {
   final _Key? _key;
   final StoredLogin? _store;
   final TelegramClient client;
-  late final _gate = RequestGate(_pool._readsAtOnce);
+  late final _gate = RequestGate(() => memory.slow ? 1 : _pool._readsAtOnce());
   final _closed = Completer<void>();
 
   /// Every form the login had here: tells that two connections have one key.
@@ -530,6 +541,9 @@ final class TelegramConnection {
         if (cancel.isCancelled) {
           throw const TelegramFailure(TelegramFailureKind.closed);
         }
+        // The other reads of a pass were asked for before the limit came.
+        final limit = memory.limit;
+        if (limit != null && priority == SourcePriority.scan) throw limit;
         try {
           return await request(client);
         } catch (error) {
@@ -537,7 +551,7 @@ final class TelegramConnection {
           if (failure.kind == TelegramFailureKind.loginRequired) _fail(failure);
           if (failure.kind == TelegramFailureKind.rateLimited &&
               priority == SourcePriority.scan) {
-            _gate.slowDown();
+            _slowScans(failure);
           }
           if (failure.kind != TelegramFailureKind.rateLimited ||
               priority == SourcePriority.scan ||
@@ -551,6 +565,22 @@ final class TelegramConnection {
       }
     }, paced: paced),
   );
+
+  void _slowScans(TelegramFailure limit) {
+    final memory = this.memory
+      ..limit = limit
+      ..slow = true;
+    memory._limited?.cancel();
+    memory._limited = _pool._schedule(
+      Duration(seconds: limit.seconds),
+      () => memory.limit = null,
+    );
+    memory._slowed?.cancel();
+    memory._slowed = _pool._schedule(
+      ConnectionPool.slowFor,
+      () => memory.slow = false,
+    );
+  }
 
   /// A scan lists slowly, for the whole session. The bytes of a file are not
   /// paced.
