@@ -13,12 +13,16 @@ permissions:
 
 jobs:
   pages:
-    name: hilody_telegram_ui
+    name: ${{ matrix.package }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [hilody_telegram_ui, hilody_server_ui]
     defaults:
       run:
-        working-directory: packages/hilody_telegram_ui
+        working-directory: packages/${{ matrix.package }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
