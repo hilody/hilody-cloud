@@ -12,10 +12,12 @@ void main() {
       (429, 429),
       (400, 400),
       (0, null),
-      (401, null),
+      (401, 401),
+      (404, 404),
+      (50, null),
       (403, null),
-      (-429, null),
-      (600, null),
+      (410, null),
+      (416, null),
     ]) {
       final error = toSourceError(
         TelegramFailure(TelegramFailureKind.network, code: code),

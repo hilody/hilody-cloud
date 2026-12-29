@@ -1191,6 +1191,8 @@ async fn parts_and_previews_of_a_file_are_read() {
     server.on(IN_CHANNEL, answer(vec![posted.into()], Vec::new()));
     server.on(FILE, file_bytes(b"abc"));
     server.on(FILE, rpc_error("FILE_REFERENCE_EXPIRED"));
+    server.on(FILE, rpc_error("LOCATION_INVALID"));
+    server.on(FILE, rpc_error_of(401, "SOMETHING_NEW"));
     let (client, _) = opened(&server, Kind::Account).await;
     let file = client.file(known(&client, 1), 2).await.unwrap().unwrap();
     assert_eq!(client.thumbnail(&file).await.unwrap().unwrap(), b"abc");
@@ -1202,7 +1204,12 @@ async fn parts_and_previews_of_a_file_are_read() {
     }
     let expired = client.part(&file, 0, 1024).await;
     assert_eq!(kind(expired), Some(FailureKind::FileReferenceExpired));
-    assert_eq!(server.count(FILE), 2);
+    // Refused: this file is at fault. Not so with an error of the login.
+    let refused = client.part(&file, 0, 1024).await;
+    assert_eq!(kind(refused), Some(FailureKind::Protocol));
+    let unknown = client.part(&file, 0, 1024).await;
+    assert_eq!(kind(unknown), Some(FailureKind::Network));
+    assert_eq!(server.count(FILE), 4);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -4,7 +4,7 @@ use grammers_tl_types as tl;
 use grammers_tl_types::functions as f;
 
 use super::types::{Handle, TgFile, Thumb};
-use super::{Client, Failure};
+use super::{Client, Failure, FailureKind};
 use crate::connection::Connection;
 use crate::download::{Download, FileSource, BLOCK};
 use crate::error::TgError;
@@ -87,7 +87,18 @@ impl Client {
                 size_type: &file.handle.size_type,
             };
             let mut download = Download::new(source, Some(file.handle.dc));
-            Ok(download.request(offset, limit).await?)
+            download.request(offset, limit).await.map_err(|error| {
+                // Refused by a name not known here: about this file, not the account.
+                let refused = matches!(error, TgError::Rpc { code: 400, .. });
+                let failure = Failure::from(error);
+                match failure.kind {
+                    FailureKind::Network if refused => Failure {
+                        kind: FailureKind::Protocol,
+                        ..failure
+                    },
+                    _ => failure,
+                }
+            })
         })
         .await
     }

@@ -29,10 +29,9 @@ SourceError toSourceError(TelegramFailure failure) => switch (failure.kind) {
   _ => const SourceError(SourceErrorKind.protocol),
 };
 
-/// The server's own faults as the app reads them (-503 is 503), and 400 and 429
-/// for the log. No other: the app takes a 403 for a refusal of one file.
+/// As the app reads and logs it: -503 is 503. Without the ones it takes
+/// for an answer about one file: 50 and 403 refused, 410 gone, 416 past its end.
 int? _statusOf(int code) => switch (code.abs()) {
-  final status && >= 500 && < 600 => status,
-  _ when code == 400 || code == 429 => code,
-  _ => null,
+  0 || 50 || 403 || 410 || 416 => null,
+  final status => status,
 };
