@@ -590,12 +590,15 @@ enum TelegramFailureKind {
 
 /// Carries no text of the server.
 final class TelegramFailure implements Exception {
-  const TelegramFailure(this.kind, {this.seconds = 0});
+  const TelegramFailure(this.kind, {this.seconds = 0, this.code = 0});
   final TelegramFailureKind kind;
 
   /// How long to wait, with [TelegramFailureKind.rateLimited].
   final int seconds;
 
+  /// The number of the server's error, 0 without one.
+  final int code;
+
   @override
-  String toString() => 'TelegramFailure(${kind.name}, $seconds s)';
+  String toString() => 'TelegramFailure(${kind.name}, $seconds s, $code)';
 }

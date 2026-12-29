@@ -365,7 +365,10 @@ impl Connection {
                     let error = TgError::from_invocation(error, dc == home);
                     // After a network error the pool may still hold the dead
                     // connection, and the next request would be lost in it.
-                    if matches!(error, TgError::LoginRequired(_) | TgError::Network) {
+                    if matches!(
+                        error,
+                        TgError::LoginRequired(_) | TgError::Network | TgError::Transport { .. }
+                    ) {
                         let discarded = timeout_at(deadline, self.discard(dc, pool)).await;
                         // The login is gone for every datacenter.
                         if matches!(error, TgError::LoginRequired(_)) && discarded == Ok(true) {

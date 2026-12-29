@@ -1,8 +1,9 @@
 //! What went wrong, without anything secret: at most Telegram's name for the
-//! error and a number of seconds.
+//! error and a number.
 
 use std::fmt;
 
+use grammers_mtproto::transport;
 use grammers_mtsender::{InvocationError, RpcError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +16,10 @@ pub enum TgError {
     Closed,
     Timeout,
     Network,
+    /// A network error the server gave a number for, such as 429.
+    Transport {
+        status: u32,
+    },
     /// An answer the library cannot work with.
     Protocol,
     SessionStore,
@@ -54,6 +59,7 @@ impl fmt::Display for TgError {
             Self::Closed => f.write_str("connection closed"),
             Self::Timeout => f.write_str("timed out"),
             Self::Network => f.write_str("network error"),
+            Self::Transport { status } => write!(f, "network error ({status})"),
             Self::Protocol => f.write_str("protocol error"),
             Self::SessionStore => f.write_str("the session could not be read or saved"),
             Self::LoginRequired(name) => write!(f, "sign in again ({name})"),
@@ -80,6 +86,9 @@ impl TgError {
     pub fn from_invocation(error: InvocationError, on_home: bool) -> Self {
         match error {
             InvocationError::Rpc(rpc) => Self::from_rpc(rpc, on_home),
+            InvocationError::Transport(transport::Error::BadStatus { status }) => {
+                Self::Transport { status }
+            }
             InvocationError::Io(_)
             | InvocationError::Transport(_)
             | InvocationError::Dropped(_)

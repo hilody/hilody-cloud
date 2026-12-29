@@ -192,6 +192,7 @@ impl From<FilterDto> for core::TgFilter {
 pub struct FailureDto {
     pub kind: FailureKindDto,
     pub seconds: u32,
+    pub code: i32,
 }
 
 impl From<Failure> for FailureDto {
@@ -199,6 +200,7 @@ impl From<Failure> for FailureDto {
         Self {
             kind: value.kind.into(),
             seconds: value.seconds,
+            code: value.code,
         }
     }
 }

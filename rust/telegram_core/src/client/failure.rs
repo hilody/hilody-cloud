@@ -50,11 +50,18 @@ pub struct Failure {
     pub kind: FailureKind,
     /// How long to wait, with [`FailureKind::RateLimited`].
     pub seconds: u32,
+    /// The number of an RPC error or of a transport error, 0 without one. Never
+    /// with text of the server.
+    pub code: i32,
 }
 
 impl Failure {
     pub fn of(kind: FailureKind) -> Self {
-        Self { kind, seconds: 0 }
+        Self {
+            kind,
+            seconds: 0,
+            code: 0,
+        }
     }
 
     /// Of a request that is about no single chat: it must not be blamed on the one
@@ -62,7 +69,10 @@ impl Failure {
     pub(super) fn shared(self) -> Self {
         use FailureKind as K;
         match self.kind {
-            K::NotFound | K::ChatUnknown | K::Protocol => Self::of(K::Network),
+            K::NotFound | K::ChatUnknown | K::Protocol => Self {
+                kind: K::Network,
+                ..self
+            },
             _ => self,
         }
     }
@@ -79,12 +89,17 @@ impl std::error::Error for Failure {}
 impl From<TgError> for Failure {
     fn from(error: TgError) -> Self {
         use FailureKind as K;
-        Self::of(match error {
+        let code = match error {
+            TgError::Rpc { code, .. } => code,
+            TgError::Transport { status } => i32::try_from(status).unwrap_or(0),
+            _ => 0,
+        };
+        let kind = match error {
             TgError::LoginRequired(_) => K::LoginRequired,
             TgError::RateLimited { seconds } => {
                 return Self {
-                    kind: K::RateLimited,
                     seconds,
+                    ..Self::of(K::RateLimited)
                 }
             }
             TgError::Frozen => K::Frozen,
@@ -111,11 +126,16 @@ impl From<TgError> for Failure {
             // A method off the list is a fault of this library, never of a chat.
             TgError::NotAllowed
             | TgError::Network
+            | TgError::Transport { .. }
             | TgError::SessionStore
             | TgError::NotAuthorizedInDc
             | TgError::Migrate { .. }
             | TgError::FileMigrate { .. } => K::Network,
-        })
+        };
+        Self {
+            code,
+            ..Self::of(kind)
+        }
     }
 }
 
@@ -131,8 +151,8 @@ impl From<LoginError> for Failure {
             LoginError::PasswordInvalid => K::PasswordInvalid,
             LoginError::RateLimited { seconds } => {
                 return Self {
-                    kind: K::RateLimited,
                     seconds,
+                    ..Self::of(K::RateLimited)
                 }
             }
             LoginError::TooManyAttempts => K::TooManyAttempts,

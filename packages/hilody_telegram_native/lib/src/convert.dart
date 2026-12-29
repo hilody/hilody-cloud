@@ -10,9 +10,10 @@ import 'rust/api/types.dart';
 /// library that does not load — is `network`: every other kind could blame a chat.
 TelegramFailure failureOf(Object error) => switch (error) {
   TelegramFailure() => error,
-  FailureDto(:final kind, :final seconds) => TelegramFailure(
+  FailureDto(:final kind, :final seconds, :final code) => TelegramFailure(
     TelegramFailureKind.values.byName(kind.name),
     seconds: seconds,
+    code: code,
   ),
   _ => const TelegramFailure(TelegramFailureKind.network),
 };

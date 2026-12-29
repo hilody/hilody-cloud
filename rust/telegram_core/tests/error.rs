@@ -1,3 +1,4 @@
+use grammers_mtproto::transport;
 use grammers_mtsender::{InvocationError, RpcError};
 use grammers_tl_types as tl;
 use telegram_core::error::TgError;
@@ -61,6 +62,15 @@ fn each_name_has_its_kind() {
 fn a_media_datacenter_cannot_end_the_login() {
     let error = TgError::from_invocation(rpc(401, "AUTH_KEY_UNREGISTERED"), false);
     assert_eq!(error, TgError::NotAuthorizedInDc);
+}
+
+#[test]
+fn a_transport_status_keeps_only_its_number() {
+    let status = transport::Error::BadStatus { status: 429 };
+    assert_eq!(
+        TgError::from_invocation(InvocationError::Transport(status), true),
+        TgError::Transport { status: 429 }
+    );
 }
 
 #[test]
