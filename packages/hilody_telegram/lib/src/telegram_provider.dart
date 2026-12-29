@@ -202,10 +202,10 @@ abstract base class TelegramProvider
   @override
   Future<Result<Uint8List?, SourceError>> fetchCover(
     String locator, {
+    SourcePriority priority = SourcePriority.interactive,
     required CancelToken cancel,
   }) => result(() async {
-    const priority = SourcePriority.interactive;
-    // A list asks for many covers. At this priority the messages not in memory
+    // A list asks for many covers. As a scan the messages not in memory
     // any more are read a hundred at a time, not each on its own.
     final file = await _readable(locator, SourcePriority.scan, cancel);
     return _onFile(
