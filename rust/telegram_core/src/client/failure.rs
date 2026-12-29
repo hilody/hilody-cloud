@@ -103,7 +103,7 @@ impl From<TgError> for Failure {
                 }
             }
             TgError::Frozen => K::Frozen,
-            TgError::Timeout => K::Timeout,
+            TgError::Timeout | TgError::Unanswered => K::Timeout,
             TgError::Closed => K::Closed,
             TgError::BadToken => K::BadToken,
             TgError::Protocol => K::Protocol,

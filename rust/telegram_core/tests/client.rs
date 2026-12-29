@@ -1569,6 +1569,18 @@ async fn a_chat_list_that_goes_round_is_not_a_whole_one() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_held_bot_sign_in_can_still_be_taken_back() {
+    let server = Server::new();
+    server.hold(BOT);
+    server.on(OUT, rpc_error("SOMETHING_NEW"));
+    let (client, _) = client_on(server.dcs());
+    let held = client.sign_in_bot(TOKEN.into()).await;
+    assert_eq!(kind(held), Some(FailureKind::Timeout));
+    assert_eq!(client.cancel_sign_in().await, Ok(true));
+    assert_eq!((server.count(BOT), server.count(OUT)), (1, 1));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_bot_sign_in_without_an_answer_can_still_be_taken_back() {
     let server = Server::new();
     server.hang_up(BOT);

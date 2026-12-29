@@ -210,7 +210,9 @@ async fn dialog(
                     // The code already sent is still good.
                     (
                         LoginError::Unreachable
-                        | LoginError::Other(TgError::Rpc { .. } | TgError::Timeout),
+                        | LoginError::Other(
+                            TgError::Rpc { .. } | TgError::Timeout | TgError::Unanswered,
+                        ),
                         Step::Code { .. },
                     ) if resending => {
                         term.say("Chưa gửi lại được: gõ mã bạn đang có.");
@@ -313,7 +315,7 @@ pub fn vietnamese(error: &LoginError) -> String {
         E::Frozen => "tài khoản đang bị đóng băng: mở app Telegram để xem rồi chạy lại",
         E::PaymentRequired => "Telegram đòi trả phí: đăng nhập bằng app Telegram rồi chạy lại",
         E::EmailRequired => "Telegram đòi email: đặt email trong app Telegram rồi chạy lại",
-        E::Unreachable | E::Other(TgError::Timeout) => {
+        E::Unreachable | E::Other(TgError::Timeout | TgError::Unanswered) => {
             "không kết nối được Telegram: kiểm tra mạng rồi chạy lại"
         }
         E::TryAgain => "không kiểm được mật khẩu: kiểm tra mạng rồi chạy lại",

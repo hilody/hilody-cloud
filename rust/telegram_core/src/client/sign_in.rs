@@ -99,7 +99,10 @@ impl Client {
                 // takes it back.
                 if !matches!(
                     error,
-                    TgError::Timeout | TgError::Network | TgError::Transport { .. }
+                    TgError::Timeout
+                        | TgError::Unanswered
+                        | TgError::Network
+                        | TgError::Transport { .. }
                 ) {
                     link.connection.shutdown().await;
                     *locked(&self.pending) = None;

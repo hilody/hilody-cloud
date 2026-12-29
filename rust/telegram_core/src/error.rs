@@ -15,6 +15,8 @@ pub enum TgError {
     /// The connection was closed while the request waited.
     Closed,
     Timeout,
+    /// The connection answers pings, but no answer to this request came.
+    Unanswered,
     Network,
     /// A network error the server gave a number for, such as 429.
     Transport {
@@ -58,6 +60,7 @@ impl fmt::Display for TgError {
             Self::BadToken => f.write_str("that is not a bot token"),
             Self::Closed => f.write_str("connection closed"),
             Self::Timeout => f.write_str("timed out"),
+            Self::Unanswered => f.write_str("no answer to the request"),
             Self::Network => f.write_str("network error"),
             Self::Transport { status } => write!(f, "network error ({status})"),
             Self::Protocol => f.write_str("protocol error"),
