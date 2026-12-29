@@ -326,6 +326,33 @@ void main() {
     expect(unwrap(await provider.fetchLyrics(locator, cancel: cancel)), isNull);
   });
 
+  test('covers of a scan take turns, those of a list do not', () async {
+    rig.telegram.join(channel, 'Fake channel');
+    final covers = provider as ThumbnailProvider;
+    for (final (priority, out) in [
+      (SourcePriority.scan, 2),
+      (SourcePriority.interactive, 3),
+    ]) {
+      final hold = Completer<void>();
+      rig.telegram.holds['thumbnail'] = hold.future;
+      final before = rig.telegram.count('thumbnail');
+      final asked = [
+        for (var i = 0; i < 3; i++)
+          covers.fetchCover(locator, priority: priority, cancel: CancelToken()),
+      ];
+      await pump();
+      expect(
+        rig.telegram.count('thumbnail') - before,
+        out,
+        reason: priority.name,
+      );
+      hold.complete();
+      for (final cover in await Future.wait(asked)) {
+        unwrap(cover);
+      }
+    }
+  });
+
   test('connect names the account and hands on its login', () async {
     final result = unwrap(await provider.connect(cancel: CancelToken()));
     expect(result.account, '1111');
