@@ -21,7 +21,7 @@ use telegram_core::session::{SessionError, TgSession};
 use telegram_core::{Env, Kind};
 
 mod common;
-use common::server::{serve, Act};
+use common::server::{serve, serve_counted, Act};
 use common::TempDir;
 
 struct Seen {
@@ -310,13 +310,30 @@ async fn a_silent_media_datacenter_holds_up_nothing_at_home() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_holds_a_request_but_answers_pings_keeps_its_pool() {
+    let session = TgSession::new(Env::Test, None, Box::new(|_| Ok(()))).unwrap();
+    let (address, connections) = serve_counted([1; 256], |_, _| Act::Silent);
+    let mut dc = session.dc_option(1).unwrap().unwrap();
+    dc.ipv4 = address;
+    dc.auth_key = Some([1; 256]);
+    session.set_dc_option(&dc).await.unwrap();
+    let connection = Connection::new(session, 1, QUICK);
+    for _ in 0..2 {
+        let started = Instant::now();
+        assert_eq!(config(&connection, Some(1)).await, Err(TgError::Unanswered));
+        assert!(started.elapsed() < QUICK.total);
+        assert_eq!(connections.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_silent_home_that_comes_back_leaves_the_others_alone() {
     let silent = Arc::new(AtomicBool::new(true));
     let session = TgSession::new_as(Kind::Bot, Env::Test, None, Box::new(|_| Ok(()))).unwrap();
     let told = Arc::clone(&silent);
     let address = serve([2; 256], move |_, _| {
         if told.load(Ordering::SeqCst) {
-            Act::Silent
+            Act::Mute
         } else {
             state()
         }

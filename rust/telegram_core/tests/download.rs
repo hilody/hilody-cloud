@@ -192,6 +192,7 @@ async fn a_second_move_or_sign_in_is_an_error() {
 async fn a_lost_sign_in_is_done_again_as_a_whole_only_once() {
     for (lost, tries, answer) in [
         (vec![TgError::Timeout], 2, Ok(10)),
+        (vec![TgError::Unanswered], 2, Ok(10)),
         (vec![TgError::Network], 2, Ok(10)),
         (vec![TgError::Timeout; 2], 2, Err(TgError::Timeout)),
         (vec![TgError::Frozen], 1, Err(TgError::Frozen)),

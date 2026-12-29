@@ -67,7 +67,12 @@ impl<S: FileSource> Download<S> {
                     // The import is sent once and its export is spent with
                     // it: after a lost one, do both again.
                     match self.source.authorize(dc).await {
-                        Err(TgError::Timeout | TgError::Network | TgError::Transport { .. }) => {
+                        Err(
+                            TgError::Timeout
+                            | TgError::Unanswered
+                            | TgError::Network
+                            | TgError::Transport { .. },
+                        ) => {
                             self.source.authorize(dc).await?;
                         }
                         done => done?,

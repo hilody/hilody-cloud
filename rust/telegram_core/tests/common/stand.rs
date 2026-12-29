@@ -22,6 +22,7 @@ enum Reply {
     Answer(Vec<u8>),
     Push(Vec<u8>, Vec<u8>),
     Silent,
+    Held,
     HangUp,
     Panic,
 }
@@ -60,7 +61,7 @@ impl Server {
                         if method == f::help::GetConfig::CONSTRUCTOR_ID {
                             return Act::Answer(config());
                         }
-                        return Act::Silent;
+                        return Act::Mute;
                     };
                     let reply = if queue.len() > 1 {
                         queue.remove(0)
@@ -70,7 +71,8 @@ impl Server {
                     match reply {
                         Reply::Answer(bytes) => Act::Answer(bytes),
                         Reply::Push(bytes, update) => Act::AnswerThenPush(bytes, update),
-                        Reply::Silent => Act::Silent,
+                        Reply::Silent => Act::Mute,
+                        Reply::Held => Act::Silent,
                         Reply::HangUp => Act::HangUp,
                         Reply::Panic => Act::Panic,
                     }
@@ -86,7 +88,12 @@ impl Server {
         script.answers.entry(method).or_default().push(reply);
     }
 
-    /// `None` leaves the request unanswered.
+    /// Leaves the request unanswered on a connection that still answers pings.
+    pub fn hold(&self, method: u32) {
+        self.push(method, Reply::Held);
+    }
+
+    /// `None` leaves the request unanswered, as on a dead link.
     pub fn on(&self, method: u32, answer: Option<Vec<u8>>) {
         self.push(method, answer.map_or(Reply::Silent, Reply::Answer));
     }

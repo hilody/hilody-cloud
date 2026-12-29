@@ -3,6 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -14,7 +15,12 @@ pub enum Act {
     Answer(Vec<u8>),
     /// An answer, then an update nobody asked for.
     AnswerThenPush(Vec<u8>, Vec<u8>),
+    /// No answer, on a connection that still answers pings.
     Silent,
+    /// No answer, and none to any later ping on this connection: a dead link.
+    Mute,
+    /// Sent as it is, not as the result of a call.
+    Raw(Vec<u8>),
     HangUp,
     /// An answer of another session: the network library panics on it.
     Panic,
@@ -30,18 +36,29 @@ pub fn serve(
     key: [u8; 256],
     reply: impl Fn(u32, &[u8]) -> Act + Send + Sync + 'static,
 ) -> SocketAddrV4 {
+    serve_counted(key, reply).0
+}
+
+/// [`serve`], also counting the connections taken.
+pub fn serve_counted(
+    key: [u8; 256],
+    reply: impl Fn(u32, &[u8]) -> Act + Send + Sync + 'static,
+) -> (SocketAddrV4, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let SocketAddr::V4(address) = listener.local_addr().unwrap() else {
         unreachable!("bound to IPv4")
     };
     let reply: Arc<Reply> = Arc::new(reply);
+    let taken = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&taken);
     std::thread::spawn(move || {
         for stream in listener.incoming() {
+            count.fetch_add(1, Ordering::SeqCst);
             let reply = Arc::clone(&reply);
             std::thread::spawn(move || client(stream.unwrap(), key, &*reply));
         }
     });
-    address
+    (address, taken)
 }
 
 pub fn config() -> Vec<u8> {
@@ -136,6 +153,7 @@ fn frame(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
 fn client(mut stream: TcpStream, key: [u8; 256], reply: &Reply) {
     let key_id = AuthKey::from_bytes(key).key_id();
     let mut sent = 0u32;
+    let mut muted = false;
     while let Ok(packet) = frame(&mut stream) {
         let (key_part, iv) = keys(&key, &packet[8..24], 0);
         let mut plain = packet[24..].to_vec();
@@ -170,26 +188,37 @@ fn client(mut stream: TcpStream, key: [u8; 256], reply: &Reply) {
                     body = &body[4..];
                 }
                 match word(body) {
-                    // Acknowledgements and pings are not requests.
+                    // `ping`, answered by `pong`: its message id and the ping's.
+                    0x7abe_77ec if !muted => {
+                        let pong = 0x3477_73c5_u32.to_le_bytes();
+                        Act::Raw([&pong[..], id, &body[4..12]].concat())
+                    }
+                    // Acknowledgements and the library's own pings are not
+                    // requests.
                     0x62d6_b459 | 0xf342_7b8c | 0x7abe_77ec => continue,
                     method => reply(method, body),
                 }
             };
             let mut wrong = false;
-            let (result, pushed) = match act {
+            let rpc = |result: Vec<u8>| [&RPC_RESULT.to_le_bytes(), id, &result].concat();
+            let (answer, pushed) = match act {
                 Act::Panic => {
                     wrong = true;
-                    (config(), None)
+                    (rpc(config()), None)
                 }
-                Act::Answer(result) => (result, None),
-                Act::AnswerThenPush(result, update) => (result, Some(update)),
+                Act::Answer(result) => (rpc(result), None),
+                Act::AnswerThenPush(result, update) => (rpc(result), Some(update)),
+                Act::Raw(answer) => (answer, None),
                 Act::Silent => continue,
+                Act::Mute => {
+                    muted = true;
+                    continue;
+                }
                 Act::HangUp => {
                     let _ = stream.shutdown(Shutdown::Both);
                     return;
                 }
             };
-            let answer = [&RPC_RESULT.to_le_bytes(), id, &result].concat();
             // The last number of an answer is 1, of an update 3.
             for (body, kind) in std::iter::once((answer, 1)).chain(pushed.map(|p| (p, 3))) {
                 let now = SystemTime::now()

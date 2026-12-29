@@ -211,6 +211,7 @@ fn every_error_name_has_its_kind() {
     );
     assert_eq!(LoginError::from(TgError::Frozen), LoginError::Frozen);
     assert_eq!(LoginError::from(TgError::Network), LoginError::Unreachable);
+    assert!(LoginError::from(TgError::Unanswered).lost());
 }
 
 #[tokio::test]

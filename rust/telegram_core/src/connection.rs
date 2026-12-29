@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::future::{poll_fn, Future};
 use std::num::NonZeroUsize;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
@@ -21,7 +22,9 @@ use grammers_mtsender::{
 };
 use grammers_session::updates::UpdatesLike;
 use grammers_session::Session;
-use grammers_tl_types::{self as tl, functions, Deserializable, Identifiable, RemoteCall};
+use grammers_tl_types::{
+    self as tl, functions, Deserializable, Identifiable, RemoteCall, Serializable,
+};
 use tokio::sync::{mpsc, Mutex as AsyncMutex, Notify};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout, timeout_at, Instant};
@@ -54,6 +57,10 @@ impl Default for Limits {
 
 /// Before a request the server failed on is sent again.
 const RESEND_PAUSE: Duration = Duration::from_secs(1);
+
+/// How long before an attempt expires the connection is pinged: a pong tells a
+/// server holding one request from a dead link, without making the attempt longer.
+const PROBE: Duration = Duration::from_secs(1);
 
 /// The server's own trouble, such as `INTERNAL` (500) or `Timeout` (-503): the
 /// request itself was not refused.
@@ -330,7 +337,19 @@ impl Connection {
             let (pool, handle) = acquired?;
             let started = Instant::now();
             let attempt = deadline.min(started + self.limits.request);
-            match timeout_at(attempt, handle.raw_invoke_in_dc(dc, body.clone())).await {
+            let mut call = pin!(handle.raw_invoke_in_dc(dc, body.clone()));
+            let mut alive = false;
+            let answer = match timeout_at(attempt - PROBE, &mut call).await {
+                Ok(answer) => Ok(answer),
+                Err(_) => {
+                    let ping = functions::Ping { ping_id: 0 }.to_bytes();
+                    let pong = timeout_at(attempt, handle.raw_invoke_in_dc(dc, ping)).await;
+                    alive = matches!(pong, Ok(Ok(_)));
+                    // An answer that came meanwhile is kept by the call.
+                    timeout_at(attempt, &mut call).await
+                }
+            };
+            match answer {
                 Ok(Ok(answer)) => {
                     return R::Return::from_bytes(&answer).map_err(|_| TgError::Protocol)
                 }
@@ -384,6 +403,8 @@ impl Connection {
                     }
                     return Err(error);
                 }
+                // The link works: the pool stays, and asking again would not help.
+                Err(_) if alive => return Err(TgError::Unanswered),
                 Err(_) => {
                     // The pool finishes closing on its own; its lock keeps the
                     // next one waiting. Past the deadline, someone else is

@@ -191,7 +191,10 @@ impl std::error::Error for LoginError {}
 impl LoginError {
     /// No answer came.
     pub fn lost(&self) -> bool {
-        matches!(self, Self::Unreachable | Self::Other(TgError::Timeout))
+        matches!(
+            self,
+            Self::Unreachable | Self::Other(TgError::Timeout | TgError::Unanswered)
+        )
     }
 }
 
