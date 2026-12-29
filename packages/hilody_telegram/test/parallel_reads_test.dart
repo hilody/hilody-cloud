@@ -140,6 +140,22 @@ void main() {
     expect(next.out, ['g', 'h']);
   });
 
+  test('a limit on listing slows the reads and holds none back', () async {
+    final r = await requests();
+    unawaited(r.ask('list', paced: true));
+    await pump();
+    await r.answer(
+      'list',
+      const TelegramFailure(TelegramFailureKind.rateLimited, seconds: 30),
+    );
+    unawaited(r.ask('a'));
+    unawaited(r.ask('b'));
+    await pump();
+    expect(r.out, ['a']);
+    await r.answer('a');
+    expect(r.out, ['b']);
+  });
+
   test('a limit on playing leaves the reads as they were', () async {
     final r = await requests();
     unawaited(r.ask('play', priority: SourcePriority.playback));

@@ -89,7 +89,8 @@ final class ScanMemory {
   /// When the chat list was last read for a chat and did not open it.
   final unopened = <TgChatId, DateTime>{};
 
-  /// The answer to every scan request until the wait Telegram asked for is over.
+  /// The answer to every file read of a scan until the wait Telegram asked for
+  /// is over. Listing has limits of its own, and tags are read after one.
   TelegramFailure? limit;
 
   /// One scan request at a time: Telegram limited a scan not long ago.
@@ -543,7 +544,9 @@ final class TelegramConnection {
         }
         // The other reads of a pass were asked for before the limit came.
         final limit = memory.limit;
-        if (limit != null && priority == SourcePriority.scan) throw limit;
+        if (limit != null && priority == SourcePriority.scan && !paced) {
+          throw limit;
+        }
         try {
           return await request(client);
         } catch (error) {
@@ -551,7 +554,7 @@ final class TelegramConnection {
           if (failure.kind == TelegramFailureKind.loginRequired) _fail(failure);
           if (failure.kind == TelegramFailureKind.rateLimited &&
               priority == SourcePriority.scan) {
-            _slowScans(failure);
+            _slowScans(failure, hold: !paced);
           }
           if (failure.kind != TelegramFailureKind.rateLimited ||
               priority == SourcePriority.scan ||
@@ -566,15 +569,16 @@ final class TelegramConnection {
     }, paced: paced),
   );
 
-  void _slowScans(TelegramFailure limit) {
-    final memory = this.memory
-      ..limit = limit
-      ..slow = true;
-    memory._limited?.cancel();
-    memory._limited = _pool._schedule(
-      Duration(seconds: limit.seconds),
-      () => memory.limit = null,
-    );
+  void _slowScans(TelegramFailure limit, {required bool hold}) {
+    final memory = this.memory..slow = true;
+    if (hold) {
+      memory.limit = limit;
+      memory._limited?.cancel();
+      memory._limited = _pool._schedule(
+        Duration(seconds: limit.seconds),
+        () => memory.limit = null,
+      );
+    }
     memory._slowed?.cancel();
     memory._slowed = _pool._schedule(
       ConnectionPool.slowFor,
