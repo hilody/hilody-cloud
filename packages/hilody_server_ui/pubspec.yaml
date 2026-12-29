@@ -1,0 +1,27 @@
+name: hilody_server_ui
+description: "Sign-in form of the sources with a server of the user's own."
+publish_to: none
+
+# Not a member of the workspace: it needs Flutter, and flutter_test pins a
+# test_api the other packages' `test` cannot use. It has its own lock.
+
+environment:
+  sdk: ^3.13.3
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  logging: ^1.3.0
+  material_ui: ^1.10.0
+  # The design system of the app, a commit on its dev. Only for the checks here: an app that
+  # takes this package brings its own.
+  hilody_ui:
+    git: {url: https://github.com/hilody/hilody.git, ref: 7b4f072652d6172226e63abcb00251a687984ba2, path: packages/hilody_ui}
+  hilody_source_api:
+    path: ../hilody_source_api
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
