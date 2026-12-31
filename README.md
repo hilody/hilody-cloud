@@ -8,68 +8,20 @@ The app takes these packages from this repository and pins one commit.
 | `hilody_source_api` | Contracts of a remote source (browse, scan, sign-in, streams) and the network client they share. |
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
-| `hilody_telegram` | The two Telegram sources. Sign-in, browsing, scanning, playing and the rules of sponsored messages over a test double, see [Telegram](#telegram). |
-| `hilody_telegram_native` | Builds the Telegram connection library for Android and Linux, and is the `TelegramClient` over it. |
-| `hilody_telegram_ui` | The pages of the Telegram sources. Flutter, outside the workspace with its own lock. |
+| `hilody_telegram_native` | `TelegramClient`, the interface of the Telegram connection library, and its implementation over that library, built for Android and Linux. |
 | `hilody_server_ui` | The sign-in form of a server of the user's own (Subsonic, WebDAV). Flutter, outside the workspace with its own lock. |
 
 ## Telegram
 
-**Not in the app yet**: no released Hilody can sign in to Telegram. Here are:
-
 - `rust/telegram_core`, the connection library, and `rust/tg_probe`, a command line
   program that tries it out.
-- `hilody_telegram`: signs in, plays a song of a message, browses and scans the chats
-  of a bot or an account, and holds the rules of the sponsored messages of a channel,
-  all over a `TelegramClient`. Its tests use a test double.
 - `rust/telegram_bridge` and `hilody_telegram_native`: the library as a second native
-  library of an app, and the `TelegramClient` over it. It takes the `api_id` and
-  `api_hash` of the app; this repository holds none. It has not been tried against
-  the Telegram servers yet.
+  library of an app, the `TelegramClient` interface, and the client that implements
+  it. The client takes the `api_id` and `api_hash` of the app; this repository holds
+  none.
 
-### What the two sources will do
-
-| Source | Signs in with | Plays |
-|---|---|---|
-| Telegram Bot | The token of a bot you create | Audio from channels you add the bot to, and files sent to the bot |
-| Telegram | Your Telegram account | Audio from your channels, groups and Saved Messages |
-
-Telegram has no sign-in that only allows listening to music: **an account sign-in
-opens the whole account**. The bot is the narrower choice.
-
-The app will connect through the Telegram API.
-
-### For the app's pages
-
-- `readsAtOnce:`, of either source: how many requests of a scan may be out at
-  once, 1 to 4, two when not given. It is read at each turn. Listing is still one
-  request at a time, and no scan request starts while one of playing or of the user
-  is out. After a rate limit a scan goes one request at a time for an hour, and when
-  it was reading files, no file is read for it until the wait is over.
-- `sponsoredThumbnail(file)` of an account: the still picture of
-  `TgSponsored.media.file`, or null.
-- `SignInQr.left`: how long until the next link is asked for. No link is asked for
-  while the app is hidden, paused or without a window; the client goes on when it
-  shows again.
-- A sponsored message of one of the colours 0 to 6 has its number in `color`, for
-  the app to paint. Any other colour comes as `accent` and `accentDark`, 24 bit RGB;
-  both are null when Telegram did not tell.
-- `linkOwner(onWriters:)` of a bot: who sends `/start` with the code of the link is
-  the owner at once. Anyone else who writes to the bot is only told to `onWriters`,
-  with a cleaned name and username (either may be empty), and becomes the owner only
-  by `OwnerLink.accept`.
-- `removeFolder`, of either source, and the adding of a chat to a bot change the
-  list at once and write it to the keyring later. `saved()` writes it now and fails
-  when the keyring refuses. Do not await it while holding the login of that account.
-- `TelegramSource(onChats:)` says of each chat of an account, page by page as the
-  list is read, whether it is a channel, a supergroup or a group, and what Telegram
-  says of one it forbids. Its first argument is the account, for what Telegram
-  forbids differs from one account to another.
-- `SponsoredCard.viewed()` reports a message once while the answer of its channel
-  is kept (5 minutes), however often the channel is opened in that time.
-- The bot's folders are listed as added (the songs sent to the bot first), and
-  `chatTypes()` says which is a channel, a supergroup or a private chat. A new
-  sign-in starts the list again, in the order of the scan.
+The library signs in as a bot, by its token, or as a user account. **An account
+sign-in opens the whole account**; the bot is the narrower choice.
 
 ### What the library may call
 
@@ -83,7 +35,8 @@ Any other method is refused before it reaches the network.
   also be registered, confirm a QR code and set a password.
 - The other exception is sponsored messages, which only an account gets. Telegram's
   terms ask an app that shows them to report them as seen, clicked or reported:
-  the account's list holds those three methods, and each is sent once. It also
+  the account's list holds those three methods. The library sends one each time its
+  caller asks, and never sends it again by itself. The list also
   holds `help.getPeerColors`, which only reads the colours such a message names by
   number.
 
@@ -93,8 +46,8 @@ A session is the sign-in itself: whoever has it can act as that bot or account.
 
 - `tg_probe` keeps it in `~/.config/hilody-telegram/`, **not encrypted**. It refuses
   a folder that is not mode 700 or a file that is not 600.
-- The app is planned to keep it in the system keyring, never in its database. That
-  code does not exist yet.
+- `TelegramClient` writes it nowhere itself: each change is handed to its caller,
+  through `loginChanges`.
 
 ### Running the probe
 
@@ -136,14 +89,19 @@ API between minor versions.
 This code shows what the library does when built from it. It does not prove that an
 installed app was built from exactly this code.
 
+Of Telegram, this repository holds only the connection library and its client. The
+sign-in pages and the part of an app that reads chats are not in it, so reading this
+code does not tell what an app does with what its user types before it hands that to
+the library.
+
 ## Rules of a source package
 
 - It imports no Flutter, no `dart:ui` and, of Hilody's packages, only
   `hilody_source_api` and itself.
-- It has no user interface. Pages go in a package of their own, `hilody_telegram_ui` for
-  the Telegram sources and `hilody_server_ui` for the sign-in form of Subsonic and WebDAV:
-  the one exception to the first rule, they import Flutter and, of Hilody's packages, only
-  `hilody_ui`, `hilody_source_api`, their source package and themselves.
+- It has no user interface. Pages go in a package of their own, as `hilody_server_ui`
+  for the sign-in form of Subsonic and WebDAV: the one exception to the first rule, it
+  imports Flutter and, of Hilody's packages, only `hilody_ui`, `hilody_source_api`, its
+  source package and itself.
 - It holds no keys or secrets.
 - It never logs addresses or sign-in data.
 
@@ -178,8 +136,8 @@ installed app was built from exactly this code.
 ## Checks
 
 Dart 3.13.3 and bash 4 or newer; no Flutter needed, except for
-`hilody_telegram_native`, `hilody_telegram_ui` and `hilody_server_ui`, which are outside
-the workspace and have their own locks.
+`hilody_telegram_native` and `hilody_server_ui`, which are outside the workspace and have
+their own locks.
 
 After changing `rust/telegram_bridge/src/api`, run `flutter_rust_bridge_codegen generate`
 (2.13.0) in `packages/hilody_telegram_native` and commit what it makes; CI compares.
@@ -194,15 +152,14 @@ tool/check tests    # tests only
 (cd packages/hilody_telegram_native && flutter pub get && flutter analyze && flutter test)
 (cd rust && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings &&
   cargo test --locked && cargo deny --locked check)
-(cd packages/hilody_telegram_ui && flutter pub get && flutter analyze --fatal-infos && flutter test)
 (cd packages/hilody_server_ui && flutter pub get && flutter analyze --fatal-infos && flutter test)
 ```
 
-`hilody_telegram_ui` and `hilody_server_ui` take `hilody_ui`, the design system of the app,
-from one commit of `hilody`'s `dev`, only for these checks: an app that takes the pages
-brings its own. To move to a newer one, raise the `ref` in the package's `pubspec.yaml`, run
-`flutter pub get` there and commit the lock. The workflow `Pages on the newest app` runs
-the same checks of both every night on the newest `dev`; red means the pages need that.
+`hilody_server_ui` takes `hilody_ui`, the design system of the app, from one commit of
+`hilody`'s `dev`, only for these checks: an app that takes the pages brings its own. To move
+to a newer one, raise the `ref` in the package's `pubspec.yaml`, run `flutter pub get` there
+and commit the lock. The workflow `Pages on the newest app` runs the same checks every night
+on the newest `dev`; red means the pages need that.
 
 In a debug build, which `cargo test` and CI use, no test contacts Telegram. With
 `cargo test --release` the `tg_probe` test `secrets.rs` pings the real servers. A test that
