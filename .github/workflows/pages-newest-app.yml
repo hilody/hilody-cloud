@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [hilody_telegram_ui, hilody_server_ui]
+        package: [hilody_server_ui]
     defaults:
       run:
         working-directory: packages/${{ matrix.package }}

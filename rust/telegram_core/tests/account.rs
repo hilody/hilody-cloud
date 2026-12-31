@@ -291,7 +291,7 @@ async fn a_walk_cut_by_a_limit_goes_on_where_it_stopped() {
     });
     let first = walk(&fake, &chat, new(), PACE).await;
     assert!(!first.complete());
-    // As it is kept between two runs.
+    // The tallies survive being written and read.
     let kept = serde_json::to_vec(&first.tallies).unwrap();
     let from = serde_json::from_slice(&kept).unwrap();
     let second = walk(&fake, &chat, from, PACE).await;

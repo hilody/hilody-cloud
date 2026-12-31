@@ -1,4 +1,4 @@
-//! Read-only Telegram access for the music source. No FFI.
+//! Read-only Telegram access. No FFI.
 
 pub mod account;
 pub mod bot;

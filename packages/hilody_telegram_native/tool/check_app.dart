@@ -3,7 +3,7 @@
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
-import 'package:hilody_telegram/hilody_telegram.dart';
+import 'package:hilody_telegram_native/telegram_client.dart';
 import 'package:hilody_telegram_native/hilody_telegram_native.dart';
 
 Future<void> _fails(Future<Object?> call, TelegramFailureKind kind) async {

@@ -1,4 +1,4 @@
-//! Command line probe of the Telegram source. Output is masked unless
+//! Command line probe of the connection library. Output is masked unless
 //! `--show-names` is given.
 
 mod account;
@@ -54,7 +54,7 @@ const USAGE: &str = "usage: tg [--show-names] <command>
   range <n> <message> <start> <length>
   verify <n> <message>
   bench <n>                      timings and 60 s of download
-  heads <n> [--max 200]          read songs the way tags are read
+  heads <n> [--max 200]          read both ends of the newest songs
   stale <n> <message>            damage the file reference, then download
   net <n> <message> cut|stall|mute  the same servers over a failing relay
 with an account:

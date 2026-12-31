@@ -8,7 +8,7 @@ targets = [
 ]
 
 [licenses]
-# No GPL/LGPL/AGPL: this code ships inside a closed build.
+# No GPL/LGPL/AGPL: this code ships under the Hilody EULA.
 allow = [
   "MIT",
   "Apache-2.0",

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
-import 'package:hilody_telegram/hilody_telegram.dart';
+import 'package:hilody_telegram_native/telegram_client.dart';
 
 import 'convert.dart';
 import 'rust/api/client.dart';
@@ -65,8 +65,8 @@ final class NativeTelegramClient implements TelegramClient {
   /// Completes once the bridge has sent its last change.
   final _drained = Completer<void>();
 
-  /// Where the bytes of each file are. Shared by all clients: a cached sponsored
-  /// message is still shown on the next connection of its account.
+  /// Where the bytes of each file are. Shared by all clients, so that a file
+  /// from an earlier client of the same account can still be read.
   static final _handles = Expando<HandleDto>();
 
   bool _closed = false;

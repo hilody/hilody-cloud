@@ -1,10 +1,9 @@
-//! The kinds of failure the app knows, and which one each error is.
+//! The kinds of failure a call returns, and which one each error is.
 //!
-//! `NotFound`, `ChatUnknown` and `Protocol` tell the app that one chat is at
-//! fault: it goes on with the others, and takes the songs of one that stays
-//! `NotFound` for gone. An answer about a chat that cannot be read is `Protocol`:
-//! any other kind would stop the scan of every chat at that one. An error of the
-//! account or the server, or any name not known here, must be another kind.
+//! Of a request about a chat, `NotFound`, `ChatUnknown` and `Protocol` are the
+//! faults of that one chat; an answer about it that cannot be read is
+//! `Protocol`. An error of the account or the server, or any name not known
+//! here, is none of the three.
 
 use std::fmt;
 
@@ -113,8 +112,7 @@ impl From<TgError> for Failure {
             TgError::Rpc { name, .. } => match name.as_str() {
                 "PEER_ID_INVALID" => K::ChatUnknown,
                 "CHANNEL_PUBLIC_GROUP_NA" => K::NotFound,
-                // Of one chat, but no proof that it is gone: `NotFound` would cost
-                // its songs.
+                // A fault of one chat, but no proof that the chat is gone.
                 "CHAT_ID_INVALID"
                 | "CHAT_FORBIDDEN"
                 | "CHAT_ADMIN_REQUIRED"

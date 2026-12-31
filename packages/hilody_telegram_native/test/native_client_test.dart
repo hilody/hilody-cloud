@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hilody_telegram/hilody_telegram.dart';
+import 'package:hilody_telegram_native/telegram_client.dart';
 import 'package:hilody_telegram_native/hilody_telegram_native.dart';
 import 'package:hilody_telegram_native/src/rust/api/client.dart';
 import 'package:hilody_telegram_native/src/rust/api/types.dart';

@@ -18,7 +18,7 @@ use crate::Kind;
 /// Chats in one request for marks, and messages in one page.
 const MOST: usize = 100;
 
-/// Chat listings remembered: a browsed one and those of scans may run at once.
+/// Chat listings remembered at once.
 const LISTINGS: usize = 8;
 
 /// What one chat listing has seen, and on which of its pages first.

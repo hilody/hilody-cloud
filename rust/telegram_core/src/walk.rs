@@ -79,8 +79,8 @@ pub struct Walk {
 }
 
 impl Walk {
-    /// Every id was answered and the chat is not blank. The caller still has to
-    /// check that the bot is a member.
+    /// Every id was answered and the chat is not blank. Does not tell whether
+    /// the bot is a member.
     pub fn complete(&self) -> bool {
         self.unanswered == 0 && self.messages > 0
     }
@@ -140,9 +140,8 @@ impl<C: Chat> Asker<'_, C> {
     }
 }
 
-/// Whether there is a message with this id. A walk trusts its hint, so a link
-/// is checked with this before its id is kept: a made-up one costs millions of
-/// requests.
+/// Whether there is a message with this id. A walk trusts its hint and does not
+/// check it: a made-up one costs millions of requests.
 pub async fn holds<C: Chat>(chat: &mut C, id: i32) -> Result<bool, TgError> {
     let answers = chat.ask(&[id]).await?;
     Ok(answers

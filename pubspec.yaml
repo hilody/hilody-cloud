@@ -7,5 +7,4 @@ environment:
 workspace:
   - packages/hilody_source_api
   - packages/hilody_subsonic
-  - packages/hilody_telegram
   - packages/hilody_webdav

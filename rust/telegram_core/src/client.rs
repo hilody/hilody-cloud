@@ -1,5 +1,5 @@
 //! One object for one Telegram connection, one request for each call: the shape
-//! of the app's `TelegramClient`. Pacing, batching and walking are the caller's.
+//! of the Dart `TelegramClient`. Pacing, batching and walking are the caller's.
 //!
 //! The session is never written here: each change goes to the caller.
 
