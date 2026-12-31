@@ -1,3 +1,13 @@
+/// The interface `TelegramClient` and its types. `NativeTelegramClient` is in
+/// `hilody_telegram_native.dart`.
+///
+/// A new ability goes in a small interface of its own, which
+/// `NativeTelegramClient` implements too, with its method listed in
+/// `rust/telegram_core/src/methods.rs`. Do not add a member to [TelegramClient]:
+/// every other implementation of it would stop compiling. A new enum value or
+/// subclass of a sealed class can break an exhaustive `switch` of a caller too.
+library;
+
 import 'dart:typed_data';
 
 /// One message of a channel: [username] or [channel] names it, never both.
@@ -105,11 +115,10 @@ abstract interface class TelegramClient {
   /// A number that moves when a chat changes, for at most 100 chats: one
   /// request (`messages.getPeerDialogs`). Of a channel or supergroup it is the
   /// `pts`, which posts, edits and removals move. Of Saved Messages or a basic
-  /// group it is the id of the newest message: an older one edited or removed
-  /// does not move it, and is only seen by the walk a chat gets each day. A
-  /// chat without a dialog is left out and then asked by search. A fault of one
-  /// chat fails the whole call; a basic group the account is no longer in is
-  /// such a fault, `notFound`, unless it is left out.
+  /// group it is the id of the newest message: editing or removing an older one
+  /// does not move it. A chat without a dialog is absent from the result. A
+  /// fault of one chat fails the whole call; a basic group the account is no
+  /// longer in is such a fault, `notFound`, unless it is absent.
   Future<Map<TgChatId, int>> marks(List<TgChatId> chats);
 
   /// One `messages.search`, newest first, of the messages older than [before].
@@ -152,7 +161,7 @@ typedef TelegramClientFactory = TelegramClient Function();
 final class TelegramLogin {
   const TelegramLogin(this.auth);
 
-  /// Written by the client and read by it; kept in the device keyring.
+  /// Written by the client and read by it; where it is kept is up to the app.
   final Map<String, Object?> auth;
 
   @override
@@ -213,8 +222,8 @@ final class SignInDone extends SignInStep {
   const SignInDone(this.user, [this.login]);
   final TgUser user;
 
-  /// Set by a sign-in of this package; a client gives it to
-  /// [TelegramClient.loginChanges] instead.
+  /// Left null by a client, which gives the session to
+  /// [TelegramClient.loginChanges].
   final TelegramLogin? login;
 }
 

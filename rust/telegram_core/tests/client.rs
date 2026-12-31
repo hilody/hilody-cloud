@@ -386,7 +386,7 @@ async fn a_panic_of_the_network_library_rebuilds_the_connection_once() {
 }
 
 #[test]
-fn only_the_fault_of_one_chat_can_cost_its_songs() {
+fn each_server_error_has_its_kind() {
     use FailureKind as K;
     let of = |code, name: &str| {
         let error = InvocationError::Rpc(RpcError {

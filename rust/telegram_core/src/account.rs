@@ -131,9 +131,9 @@ pub struct Walked {
 }
 
 impl Walked {
-    /// Every message the server counts is here, so a song that is not was
-    /// deleted. Never true of a chat with nothing under either filter: the
-    /// server may answer so for a while, and that would delete every song.
+    /// Whether the messages received are exactly as many as the server counts,
+    /// with no error, guessed total or empty message. Never true of a chat with
+    /// nothing under either filter.
     pub fn complete(&self) -> bool {
         self.error.is_none()
             && self.tallies.iter().any(|t| t.raw > 0)
@@ -144,9 +144,9 @@ impl Walked {
     }
 }
 
-/// Reads both filters to their end, for a scan. `from` is empty for a new walk,
-/// or the tallies of one an error cut: the totals are then those of all its
-/// runs, and `songs` those of this one.
+/// Reads both filters to their end. `from` holds the tallies of an earlier walk
+/// of the chat, or is empty: the totals count from there, while `songs` holds
+/// those of this call.
 pub async fn walk<A: Api>(api: &A, place: &Place, from: [Tally; 2], pace: Duration) -> Walked {
     let mut api = Paced::new(api, pace);
     let mut songs = BTreeMap::new();

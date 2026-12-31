@@ -1,5 +1,5 @@
-/// Between the DTOs of the bindings and the types of `hilody_telegram`. Enums go
-/// by name; a test holds the names of both sides together.
+/// Between the DTOs of the bindings and the types of `telegram_client.dart`.
+/// Enums go by name; a test holds the names of both sides together.
 library;
 
 import 'package:hilody_telegram_native/telegram_client.dart';
