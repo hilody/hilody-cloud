@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
-import 'package:hilody_telegram/hilody_telegram.dart';
+import 'package:hilody_telegram_native/telegram_client.dart';
 
 import 'convert.dart';
 import 'rust/api/client.dart';

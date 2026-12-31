@@ -2,7 +2,7 @@
 /// by name; a test holds the names of both sides together.
 library;
 
-import 'package:hilody_telegram/hilody_telegram.dart';
+import 'package:hilody_telegram_native/telegram_client.dart';
 
 import 'rust/api/types.dart';
 
