@@ -428,7 +428,7 @@ pub fn format_label(extension: &str) -> &str {
     }
 }
 
-/// The audio file of a message, if it is one to list: not voice, not self-destructing.
+/// The audio file of a message; none for voice or self-destructing media.
 pub fn song(message: &tl::enums::Message) -> Option<(Song, &tl::types::Document)> {
     let tl::enums::Message::Message(message) = message else {
         return None;

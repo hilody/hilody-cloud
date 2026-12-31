@@ -94,7 +94,7 @@ fn add_writers(
         let code = m.message == wanted;
         let user = match known {
             Some(user) => convert::user(user.clone()),
-            // The code alone names the owner; a question needs somebody to show.
+            // The sender of the code is returned even when unknown; others only with their name.
             None if code => TgUser {
                 id: peer.user_id,
                 name: String::new(),
@@ -432,9 +432,9 @@ impl Client {
     }
 
     /// Who wrote to the bot after `since`: only the sender of `/start <code>`
-    /// once it is there. Past a part of the box that is gone, `next` moves, and
-    /// the caller asks from it: the old mark would be refused again, with a
-    /// newer place that skips what came in between.
+    /// once it is there. Past a part of the box that is gone, `next` is a newer
+    /// mark. Asking from the old one is refused again, and skips what came in
+    /// between.
     pub async fn started_by(&self, code: &str, since: TgMark) -> Result<TgWriters, Failure> {
         self.run(async {
             let mut at = since;

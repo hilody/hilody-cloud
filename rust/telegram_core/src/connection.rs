@@ -39,7 +39,7 @@ use crate::Kind;
 pub struct Limits {
     /// One attempt, connecting included.
     pub request: Duration,
-    /// Both attempts together: the player gives up at 15 s.
+    /// Both attempts together.
     pub total: Duration,
     /// How long a pool gets to stop before it is aborted.
     pub close: Duration,

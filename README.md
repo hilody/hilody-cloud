@@ -1,7 +1,7 @@
 # hilody-cloud
 
 The cloud sources of the [Hilody](https://github.com/hilody/hilody) music player.
-The app takes these packages from this repository and pins one commit.
+Apps take packages from this repository and pin one commit.
 
 | Package | What it does |
 |---|---|
@@ -20,7 +20,9 @@ The app takes these packages from this repository and pins one commit.
   it. The client takes the `api_id` and `api_hash` of the app; this repository holds
   none.
 
-The library signs in as a bot, by its token, or as a user account. **An account
+The library uses the Telegram API, through
+[grammers](https://github.com/Lonami/grammers). It signs in as a bot, by its token,
+or as a user account. **An account
 sign-in opens the whole account**; the bot is the narrower choice.
 
 ### What the library may call
@@ -36,9 +38,8 @@ Any other method is refused before it reaches the network.
 - The other exception is sponsored messages, which only an account gets. Telegram's
   terms ask an app that shows them to report them as seen, clicked or reported:
   the account's list holds those three methods. The library sends one each time its
-  caller asks, and never sends it again by itself. The list also
-  holds `help.getPeerColors`, which only reads the colours such a message names by
-  number.
+  caller asks, and never repeats one that may have arrived. The list also holds
+  `help.getPeerColors`, which only reads the colours such a message names by number.
 
 ### Where the session is kept
 
@@ -90,9 +91,9 @@ This code shows what the library does when built from it. It does not prove that
 installed app was built from exactly this code.
 
 Of Telegram, this repository holds only the connection library and its client. The
-sign-in pages and the part of an app that reads chats are not in it, so reading this
-code does not tell what an app does with what its user types before it hands that to
-the library.
+sign-in pages, and what an app does with the chats it reads, are not in it. So reading
+this code does not tell what an app does with what its user types before it hands that
+to the library.
 
 ## Rules of a source package
 

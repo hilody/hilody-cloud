@@ -79,8 +79,8 @@ pub struct Walk {
 }
 
 impl Walk {
-    /// Every id was answered and the chat is not blank. The caller still has to
-    /// check that the bot is a member.
+    /// Every id was answered and the chat is not blank. Does not tell whether
+    /// the bot is a member.
     pub fn complete(&self) -> bool {
         self.unanswered == 0 && self.messages > 0
     }

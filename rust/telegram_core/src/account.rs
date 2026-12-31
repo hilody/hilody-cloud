@@ -23,7 +23,7 @@ const FILTERS: [tl::enums::MessagesFilter; 2] = [
     tl::enums::MessagesFilter::InputMessagesFilterDocument,
 ];
 
-/// What one filter answered so far: kept, a walk goes on from it.
+/// What one filter answered so far. `walk` can start from it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     /// Where the next page starts, 0 for the newest.

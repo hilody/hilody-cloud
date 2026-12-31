@@ -1,5 +1,5 @@
-//! A chat read from its change log, one page at a time: the caller keeps the
-//! pages and the mark to go on from.
+//! A chat read from its change log, one page at a time. Each page has the mark
+//! the next one starts from.
 
 use std::collections::BTreeMap;
 

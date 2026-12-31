@@ -66,7 +66,7 @@ abstract interface class TelegramClient {
 
   /// One `upload.getFile`: [offset] and [limit] are multiples of 1 KB and the
   /// bytes asked stay inside one block of 1 MB. [file] may come from an earlier
-  /// client of the same account: sponsored messages outlive a connection.
+  /// client of the same account.
   Future<Uint8List> part(TgFile file, int offset, int limit);
   Future<Uint8List?> thumbnail(TgFile file);
 
@@ -150,8 +150,8 @@ abstract interface class TelegramClient {
   Future<TgReportStep> reportSponsored(TgSponsored post, List<int> option);
 
   /// Completes once the connection is fully closed; pending calls fail as
-  /// `closed`. No call follows. When it throws, the key counts as still in use
-  /// and it is called again.
+  /// `closed`. No call follows. When it throws, the key may still be in use:
+  /// call it again.
   Future<void> close();
 }
 
@@ -227,8 +227,8 @@ final class SignInDone extends SignInStep {
   final TelegramLogin? login;
 }
 
-/// The sign-in stays at the step it was on, except after `noAccount`,
-/// `otherAccount`, `notKept` and `closed`: start a new one.
+/// A failed step. The client throws instead: this is for a caller that lists
+/// steps.
 final class SignInFailed extends SignInStep {
   const SignInFailed(this.failure);
   final TelegramFailure failure;
@@ -604,11 +604,10 @@ enum TelegramFailureKind {
   paymentRequired,
   emailRequired,
 
-  /// Signed in again as someone else.
+  /// Never returned by the library: for its caller.
   otherAccount,
 
-  /// Signed in, but the session was neither kept nor ended: the user ends it
-  /// under Telegram › Devices.
+  /// Never returned by the library: for its caller.
   notKept,
 
   /// Not sent: another call of this sign-in still runs.

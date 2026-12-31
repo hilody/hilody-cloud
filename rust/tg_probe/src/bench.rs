@@ -48,7 +48,7 @@ fn tempo(kind: Kind) -> Tempo {
 }
 const SUSTAINED: Duration = Duration::from_secs(60);
 const WINDOW: Duration = Duration::from_secs(5);
-/// What reading the tags of one song may cost: 3 requests, 256 KB.
+/// Read of each song by `heads`: at most 3 requests, 256 KB.
 const HEAD: u64 = 64 * 1024;
 const MORE: u64 = 128 * 1024;
 const TAIL: u64 = 64 * 1024;
@@ -444,7 +444,7 @@ fn counted<S: FileSource>(inner: S, dc: i32) -> Download<Counted<S>> {
     Download::new(inner, Some(dc))
 }
 
-/// The ranges a tag reader may ask for, one request each.
+/// The ranges `heads` reads of a file, one request each.
 fn tag_ranges(size: u64) -> Vec<(u64, u64)> {
     let mut ranges = vec![(0, size.min(HEAD))];
     if size > HEAD {
@@ -485,7 +485,7 @@ async fn batches(
     ))
 }
 
-/// Reads the newest songs the way the app reads tags, one request at a time.
+/// Reads both ends of the newest songs, one request at a time.
 /// An account's requests are spaced, and its first rate limit ends the run.
 pub async fn heads(folder: &Folder, n: u32, max: u32) -> Result<(), Failure> {
     let source = source(folder, n)?;
