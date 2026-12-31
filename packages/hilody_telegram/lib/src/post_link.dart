@@ -18,7 +18,7 @@ final class TgPostLink {
 
   /// A link names a channel: nothing of it is shown.
   @override
-  String toString() => 'TgPostLink(hidden)';
+  String toString() => 'TgPostLink($message)';
 }
 
 sealed class PostLink {

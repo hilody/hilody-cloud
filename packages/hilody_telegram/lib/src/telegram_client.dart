@@ -138,7 +138,7 @@ final class TelegramLogin {
   final Map<String, Object?> auth;
 
   @override
-  String toString() => 'TelegramLogin(hidden)';
+  String toString() => 'TelegramLogin($auth)';
 }
 
 /// Where a sign-in stands. None of these shows anything in `toString`.
@@ -600,5 +600,5 @@ final class TelegramFailure implements Exception {
   final int code;
 
   @override
-  String toString() => 'TelegramFailure(${kind.name}, $seconds s, $code)';
+  String toString() => 'TelegramFailure(${kind.name}, $seconds s, $code) x';
 }
