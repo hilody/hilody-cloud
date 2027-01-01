@@ -225,7 +225,8 @@ impl Client {
             .ok_or(Failure::of(FailureKind::ChatUnknown))
     }
 
-    /// `NotFound` unless `username` is that of a bot.
+    /// `NotFound` unless `username` is that of a bot, and for one Telegram marks
+    /// as support.
     pub async fn find_bot(&self, username: &str) -> Result<TgBot, Failure> {
         self.run(async {
             self.account_only()?;
@@ -264,7 +265,7 @@ impl Client {
     /// A bot kept from an earlier connection, by its id and
     /// [`access_hash`](TgBot::access_hash), without asking for its username.
     /// `ChatUnknown` when Telegram no longer takes the hash: find it by name
-    /// again. `NotFound` unless it is a bot.
+    /// again. `NotFound` unless it is a bot, as `find_bot`.
     pub async fn open_bot(&self, id: i64, access_hash: i64) -> Result<TgBot, Failure> {
         self.run(async {
             self.account_only()?;
@@ -297,7 +298,8 @@ impl Client {
     /// Takes `user` as a bot that may be talked to on this connection.
     async fn confirm(&self, user: tl::types::User) -> Result<TgBot, Failure> {
         let not_found = || Failure::of(FailureKind::NotFound);
-        if !user.bot {
+        // Telegram's support staff are not to be automated.
+        if !user.bot || user.support {
             return Err(not_found());
         }
         let rules = self.rules(user.restriction_reason.is_some()).await?;

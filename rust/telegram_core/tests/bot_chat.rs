@@ -182,6 +182,30 @@ async fn only_a_bot_telegram_still_names_is_opened_again() {
 }
 
 #[tokio::test]
+async fn a_support_bot_is_neither_found_nor_opened() {
+    let mut support = user(5);
+    support.bot = true;
+    support.bot_info_version = Some(1);
+    support.support = true;
+    let found = tl::types::contacts::ResolvedPeer {
+        peer: peer(5),
+        chats: Vec::new(),
+        users: vec![support.clone().into()],
+    };
+    let server = Server::new();
+    server.on(
+        RESOLVE,
+        Some(bytes(tl::enums::contacts::ResolvedPeer::Peer(found))),
+    );
+    server.on(USERS, Some(bytes(vec![tl::enums::User::User(support)])));
+    let client = opened(&server, Kind::Account).await;
+    let refused = Some(FailureKind::NotFound);
+    assert_eq!(kind(client.find_bot("some_bot").await), refused);
+    assert_eq!(kind(client.open_bot(5, 50).await), refused);
+    assert_eq!(kind(client.bot(5)), Some(FailureKind::ChatUnknown));
+}
+
+#[tokio::test]
 async fn a_bot_session_talks_to_no_bot() {
     let (_, _, bot) = talking().await;
     let server = Server::new();

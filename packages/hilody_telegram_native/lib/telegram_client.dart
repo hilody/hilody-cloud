@@ -164,13 +164,14 @@ abstract interface class TelegramClient {
 /// done. After any other kind, `protocol` and `closed` among them, it may have
 /// been done.
 abstract interface class TelegramBotChats {
-  /// Fails as `notFound` unless [username], without `@`, is that of a bot.
+  /// Fails as `notFound` unless [username], without `@`, is that of a bot, and
+  /// for one Telegram marks as support.
   Future<TgBot> findBot(String username);
 
   /// A bot kept from an earlier connection, by its [TgBot.id] and
   /// [TgBot.accessHash], without asking for its username. Fails as
   /// `chatUnknown` when Telegram no longer takes the hash: [findBot] it again.
-  /// Fails as `notFound` unless it is a bot.
+  /// Fails as `notFound` for what [findBot] would refuse.
   Future<TgBot> openBot(int id, int accessHash);
 
   /// The messages of the chat from [after] on, itself included, newest first,
