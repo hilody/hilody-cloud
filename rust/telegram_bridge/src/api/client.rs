@@ -381,15 +381,17 @@ impl BridgeClient {
     }
 
     /// `bot`, here and below, is the id of one `find_bot` returned.
+    /// True: cut short of `after`.
     pub async fn bot_messages(
         &self,
         bot: i64,
         after: i32,
-    ) -> Result<Vec<BotMessageDto>, FailureDto> {
+    ) -> Result<(Vec<BotMessageDto>, bool), FailureDto> {
         let client = Arc::clone(&self.client);
         guard(async move {
             let bot = client.bot(bot)?;
-            Ok(all(client.bot_messages(&bot, after).await?))
+            let (messages, cut) = client.bot_messages(&bot, after).await?;
+            Ok((all(messages), cut))
         })
         .await
         .map_err(FailureDto::from)

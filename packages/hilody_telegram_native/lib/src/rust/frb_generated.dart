@@ -99,7 +99,7 @@ abstract class TelegramRustLibApi extends BaseApi {
     required int id,
   });
 
-  Future<List<BotMessageDto>> crateApiClientBridgeClientBotMessages({
+  Future<(List<BotMessageDto>, bool)> crateApiClientBridgeClientBotMessages({
     required BridgeClient that,
     required PlatformInt64 bot,
     required int after,
@@ -390,7 +390,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
-  Future<List<BotMessageDto>> crateApiClientBridgeClientBotMessages({
+  Future<(List<BotMessageDto>, bool)> crateApiClientBridgeClientBotMessages({
     required BridgeClient that,
     required PlatformInt64 bot,
     required int after,
@@ -413,7 +413,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bot_message_dto,
+          decodeSuccessData: sse_decode_record_list_bot_message_dto_bool,
           decodeErrorData: sse_decode_failure_dto,
         ),
         constMeta: kCrateApiClientBridgeClientBotMessagesConstMeta,
@@ -2513,6 +2513,18 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  (List<BotMessageDto>, bool) dco_decode_record_list_bot_message_dto_bool(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_list_bot_message_dto(arr[0]), dco_decode_bool(arr[1]));
+  }
+
+  @protected
   ReportOptionDto dco_decode_report_option_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -3616,6 +3628,16 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  (List<BotMessageDto>, bool) sse_decode_record_list_bot_message_dto_bool(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_list_bot_message_dto(deserializer);
+    var var_field1 = sse_decode_bool(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
   ReportOptionDto sse_decode_report_option_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_text = sse_decode_String(deserializer);
@@ -4676,6 +4698,16 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_record_list_bot_message_dto_bool(
+    (List<BotMessageDto>, bool) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bot_message_dto(self.$1, serializer);
+    sse_encode_bool(self.$2, serializer);
+  }
+
+  @protected
   void sse_encode_report_option_dto(
     ReportOptionDto self,
     SseSerializer serializer,
@@ -4871,7 +4903,8 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
   );
 
   /// `bot`, here and below, is the id of one `find_bot` returned.
-  Future<List<BotMessageDto>> botMessages({
+  /// True: cut short of `after`.
+  Future<(List<BotMessageDto>, bool)> botMessages({
     required PlatformInt64 bot,
     required int after,
   }) => TelegramRustLib.instance.api.crateApiClientBridgeClientBotMessages(

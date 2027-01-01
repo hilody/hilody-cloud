@@ -372,7 +372,7 @@ async fn buttons_keep_their_kind_and_only_callbacks_their_data() {
         .into(),
     );
     server.on(HISTORY, answer(vec![below.into(), under.into()]));
-    let found = client.bot_messages(&bot, 1).await.unwrap();
+    let found = client.bot_messages(&bot, 1).await.unwrap().0;
     assert_eq!(found[0].buttons[0][0].kind, TgButtonKind::Phone);
     let row = &found[1].buttons[0];
     use TgButtonKind as K;
@@ -414,7 +414,7 @@ async fn the_chat_is_read_from_a_message_on_with_its_edits() {
         ]),
     );
     server.on(HISTORY, answer(vec![edited.into()]));
-    let found = client.bot_messages(&bot, 10).await.unwrap();
+    let found = client.bot_messages(&bot, 10).await.unwrap().0;
     let ids: Vec<_> = found.iter().map(|m| (m.id, m.from_bot)).collect();
     assert_eq!(ids, [(12, true), (11, false), (10, true)]);
     let file = found[0].file.as_ref().unwrap();
@@ -429,11 +429,55 @@ async fn the_chat_is_read_from_a_message_on_with_its_edits() {
     assert_eq!((found[2].date, found[2].edit_date), (100, None));
     let sent = f::messages::GetHistory::from_bytes(&server.sent(HISTORY)[4..]).unwrap();
     assert_eq!(sent.min_id, 9);
-    let again = client.bot_messages(&bot, 10).await.unwrap();
+    let again = client.bot_messages(&bot, 10).await.unwrap().0;
     assert_eq!(
         (again[0].text.as_str(), again[0].edit_date),
         ("done", Some(200))
     );
+}
+
+/// 100 messages of the chat, down from `newest`.
+fn full_page(newest: i32) -> Option<Vec<u8>> {
+    let page = (0..100).map(|at| said(newest - at, 5, "").into());
+    answer(page.collect())
+}
+
+fn asked(server: &Server) -> f::messages::GetHistory {
+    f::messages::GetHistory::from_bytes(&server.sent(HISTORY)[4..]).unwrap()
+}
+
+#[tokio::test]
+async fn further_pages_are_read_back_to_the_message_asked_for() {
+    let (server, client, bot) = talking().await;
+    server.on(HISTORY, full_page(300));
+    server.on(HISTORY, answer(vec![said(200, 5, "").into()]));
+    let (found, cut) = client.bot_messages(&bot, 10).await.unwrap();
+    assert_eq!((found.len(), found[100].id, cut), (101, 200, false));
+    assert_eq!(server.count(HISTORY), 2);
+    assert_eq!((asked(&server).offset_id, asked(&server).min_id), (201, 9));
+
+    // A page that ends on it needs no other.
+    let (server, client, bot) = talking().await;
+    server.on(HISTORY, full_page(300));
+    assert!(!client.bot_messages(&bot, 201).await.unwrap().1);
+    assert_eq!(server.count(HISTORY), 1);
+
+    // From no message on, one page is read.
+    let (server, client, bot) = talking().await;
+    server.on(HISTORY, full_page(300));
+    let (found, cut) = client.bot_messages(&bot, 0).await.unwrap();
+    assert_eq!((found.len(), cut, server.count(HISTORY)), (100, false, 1));
+}
+
+#[tokio::test]
+async fn a_read_the_page_cap_cuts_short_says_so() {
+    let (server, client, bot) = talking().await;
+    for newest in [1000, 900, 800, 700, 600] {
+        server.on(HISTORY, full_page(newest));
+    }
+    let (found, cut) = client.bot_messages(&bot, 10).await.unwrap();
+    assert_eq!((found.len(), cut), (500, true));
+    assert_eq!(server.count(HISTORY), 5);
 }
 
 #[tokio::test]

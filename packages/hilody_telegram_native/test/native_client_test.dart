@@ -392,8 +392,10 @@ void main() {
         ],
       ],
     );
-    bridge.answers[#botMessages] = () => Future.value([dto]);
-    final message = (await client.botMessages(bot, after: 7)).single;
+    bridge.answers[#botMessages] = () => Future.value(([dto], true));
+    final read = await client.botMessages(bot, after: 7);
+    expect(read.cut, isTrue);
+    final message = read.messages.single;
     expect(bridge.args[#botMessages], {#bot: _big, #after: 7});
     expect((message.id, message.fromBot, message.text), (7, true, _text));
     expect(message.date.millisecondsSinceEpoch, 1000000);

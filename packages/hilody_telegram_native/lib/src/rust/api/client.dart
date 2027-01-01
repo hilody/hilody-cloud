@@ -29,7 +29,8 @@ abstract class BridgeClient implements RustOpaqueInterface {
   });
 
   /// `bot`, here and below, is the id of one `find_bot` returned.
-  Future<List<BotMessageDto>> botMessages({
+  /// True: cut short of `after`.
+  Future<(List<BotMessageDto>, bool)> botMessages({
     required PlatformInt64 bot,
     required int after,
   });

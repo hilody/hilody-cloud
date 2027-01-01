@@ -430,12 +430,13 @@ final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
       _run((bridge) async => botOf(await bridge.findBot(username: username)));
 
   @override
-  Future<List<TgBotMessage>> botMessages(TgBot bot, {int after = 0}) => _run(
-    (bridge) async => [
-      for (final message in await bridge.botMessages(bot: bot.id, after: after))
-        _botMessage(message),
-    ],
-  );
+  Future<({List<TgBotMessage> messages, bool cut})> botMessages(
+    TgBot bot, {
+    int after = 0,
+  }) => _run((bridge) async {
+    final (messages, cut) = await bridge.botMessages(bot: bot.id, after: after);
+    return (messages: [for (final m in messages) _botMessage(m)], cut: cut);
+  });
 
   @override
   Future<TgBotMessage?> botMessage(TgBot bot, int id) => _run((bridge) async {

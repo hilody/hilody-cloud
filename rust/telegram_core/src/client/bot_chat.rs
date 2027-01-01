@@ -22,8 +22,10 @@ use super::{locked, Client, Failure, FailureKind};
 use crate::error::TgError;
 use crate::Kind;
 
-/// Messages in one read of the chat.
+/// Messages in one request of the chat.
 const MOST: i32 = 100;
+/// Requests in one read of the chat.
+const PAGES: usize = 5;
 
 /// A request Telegram turned down did nothing, unlike one whose answer was lost.
 fn refusal(error: TgError) -> Failure {
@@ -288,29 +290,43 @@ impl Client {
             .filter_map(move |m| message(&rules, &bot, m)))
     }
 
-    /// The newest 100 messages of the chat from `after` on, itself included,
-    /// newest first, as they are now: an edited one has its `edit_date`.
+    /// The messages of the chat from `after` on, itself included, newest
+    /// first, as they are now: an edited one has its `edit_date`. Reads back as
+    /// far as `after`, 100 a request and 5 requests at most: true says that cut
+    /// the answer short of it. An `after` of 0 reads the newest 100 only.
     pub async fn bot_messages(
         &self,
         bot: &TgBot,
         after: i32,
-    ) -> Result<Vec<TgBotMessage>, Failure> {
+    ) -> Result<(Vec<TgBotMessage>, bool), Failure> {
         self.run(async {
             self.account_only()?;
-            let request = f::messages::GetHistory {
-                peer: peer(bot),
-                offset_id: 0,
-                offset_date: 0,
-                add_offset: 0,
-                limit: MOST,
-                max_id: 0,
-                // Only newer ids than this one.
-                min_id: after.saturating_sub(1).max(0),
-                hash: 0,
-            };
-            let found = opened(self.invoke(&request).await?)?;
-            let page = self.bot_page(bot, found).await?;
-            Ok(page.filter(|m| m.id >= after).collect())
+            let mut messages = Vec::new();
+            let mut offset_id = 0;
+            for _ in 0..PAGES {
+                let request = f::messages::GetHistory {
+                    peer: peer(bot),
+                    offset_id,
+                    offset_date: 0,
+                    add_offset: 0,
+                    limit: MOST,
+                    max_id: 0,
+                    // Only newer ids than this one.
+                    min_id: after.saturating_sub(1).max(0),
+                    hash: 0,
+                };
+                let found = opened(self.invoke(&request).await?)?;
+                // Telegram cuts to `limit` before it applies `min_id`, and a
+                // message left out here still takes its place in the page.
+                let full = found.messages.len() >= MOST as usize;
+                offset_id = found.messages.iter().map(id_of).min().unwrap_or(0);
+                let page = self.bot_page(bot, found).await?;
+                messages.extend(page.filter(|m| m.id >= after));
+                if after <= 0 || !full || offset_id <= after {
+                    return Ok((messages, false));
+                }
+            }
+            Ok((messages, true))
         })
         .await
     }

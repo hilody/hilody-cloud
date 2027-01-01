@@ -299,6 +299,11 @@ abstract class TelegramRustLibApiImplPlatform
   (int, String) dco_decode_record_i_32_string(dynamic raw);
 
   @protected
+  (List<BotMessageDto>, bool) dco_decode_record_list_bot_message_dto_bool(
+    dynamic raw,
+  );
+
+  @protected
   ReportOptionDto dco_decode_report_option_dto(dynamic raw);
 
   @protected
@@ -663,6 +668,11 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   (int, String) sse_decode_record_i_32_string(SseDeserializer deserializer);
+
+  @protected
+  (List<BotMessageDto>, bool) sse_decode_record_list_bot_message_dto_bool(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReportOptionDto sse_decode_report_option_dto(SseDeserializer deserializer);
@@ -1123,6 +1133,12 @@ abstract class TelegramRustLibApiImplPlatform
   @protected
   void sse_encode_record_i_32_string(
     (int, String) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_list_bot_message_dto_bool(
+    (List<BotMessageDto>, bool) self,
     SseSerializer serializer,
   );
 

@@ -166,10 +166,17 @@ abstract interface class TelegramBotChats {
   /// Fails as `notFound` unless [username], without `@`, is that of a bot.
   Future<TgBot> findBot(String username);
 
-  /// The newest 100 messages of the chat from [after] on, itself included,
-  /// newest first, as they are now: an edited one has its
-  /// [TgBotMessage.editDate]. Files are read by [TelegramClient.part].
-  Future<List<TgBotMessage>> botMessages(TgBot bot, {int after = 0});
+  /// The messages of the chat from [after] on, itself included, newest first,
+  /// as they are now: an edited one has its [TgBotMessage.editDate]. Files are
+  /// read by [TelegramClient.part].
+  ///
+  /// Reads back as far as [after], 100 messages a request and 5 requests at
+  /// most: `cut` says that stopped short of it, and older ones from [after] on
+  /// are left out. An [after] of 0 reads the newest 100 only.
+  Future<({List<TgBotMessage> messages, bool cut})> botMessages(
+    TgBot bot, {
+    int after = 0,
+  });
 
   /// Null when the message is gone, or is not one of this bot's chat. Also
   /// how the file of one is read again.
