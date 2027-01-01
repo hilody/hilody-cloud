@@ -8,7 +8,7 @@ Apps take packages from this repository and pin one commit.
 | `hilody_source_api` | Contracts of a remote source (browse, scan, sign-in, streams) and the network client they share. |
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
-| `hilody_telegram_native` | `TelegramClient`, the interface of the Telegram connection library, and its implementation over that library, built for Android and Linux. |
+| `hilody_telegram_native` | `TelegramClient` and `TelegramBotChats`, the interfaces of the Telegram connection library, and its implementation over that library, built for Android and Linux. |
 | `hilody_server_ui` | The sign-in form of a server of the user's own (Subsonic, WebDAV). Flutter, outside the workspace with its own lock. |
 
 ## Telegram
@@ -31,15 +31,21 @@ sign-in opens the whole account**; the bot is the narrower choice.
 Telegram method the library may call, one list for a bot and one for an account.
 Any other method is refused before it reaches the network.
 
-- Neither list can send, edit or delete a message, or change account settings.
-  Signing in and out does add and remove a session on the account.
-- One exception is for Telegram's test servers, whose throwaway accounts may
-  also be registered, confirm a QR code and set a password.
-- The other exception is sponsored messages, which only an account gets. Telegram's
-  terms ask an app that shows them to report them as seen, clicked or reported:
-  the account's list holds those three methods. The library sends one each time its
-  caller asks, and never repeats one that may have arrived. The list also holds
-  `help.getPeerColors`, which only reads the colours such a message names by number.
+- The account's list can send a text to a bot and press a bot's buttons, through
+  `TelegramBotChats`, only when the caller asks, and never repeats either. Nothing
+  else can be sent: no message to a person, a group or a channel, no file; and no
+  message is edited or deleted. The reports on sponsored messages, below, are the
+  only other write. The same interface finds a bot by its username, reads the
+  chat with it and asks its inline mode. The bot's list can send nothing.
+- Neither list changes account settings. Signing in and out does add and remove a
+  session on the account.
+- One exception to all this is for Telegram's test servers, whose throwaway
+  accounts may also be registered, confirm a QR code and set a password.
+- Sponsored messages come to an account only. Telegram's terms ask an app that
+  shows them to report them as seen, clicked or reported: the account's list holds
+  those three methods. The library sends one each time its caller asks, and never
+  repeats one that may have arrived. The list also holds `help.getPeerColors`,
+  which only reads the colours such a message names by number.
 
 ### Where the session is kept
 
