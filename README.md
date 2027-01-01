@@ -31,12 +31,16 @@ sign-in opens the whole account**; the bot is the narrower choice.
 Telegram method the library may call, one list for a bot and one for an account.
 Any other method is refused before it reaches the network.
 
-- The account's list can send a text to a bot and press a bot's buttons, through
-  `TelegramBotChats`, only when the caller asks, and never repeats either. Nothing
-  else can be sent: no message to a person, a group or a channel, no file; and no
-  message is edited or deleted. The reports on sponsored messages, below, are the
-  only other write. The same interface finds a bot by its username, reads the
-  chat with it and asks its inline mode. The bot's list can send nothing.
+- The account's list allows the methods that send a text and press a button. It
+  names methods, not who they are sent to: that limit is in
+  [`client/bot_chat.rs`](rust/telegram_core/src/client/bot_chat.rs), which takes
+  only a bot that `findBot` has confirmed. Through `TelegramBotChats` a text or a
+  press goes out only when the caller asks, and neither is ever repeated. The
+  library sends no message to a person, a group or a channel and no file, and it
+  edits and deletes no message. Besides signing in and out, the only other writes
+  are the reports on sponsored messages, below. The same interface finds a bot by
+  its username, reads the chat with it and asks its inline mode. The bot's list
+  can send nothing.
 - Neither list changes account settings. Signing in and out does add and remove a
   session on the account.
 - One exception to all this is for Telegram's test servers, whose throwaway
