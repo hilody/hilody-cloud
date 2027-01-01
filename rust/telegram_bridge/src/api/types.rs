@@ -701,3 +701,131 @@ impl From<core::TgReportStep> for ReportStepDto {
         }
     }
 }
+
+pub struct BotDto {
+    pub id: i64,
+    pub name: String,
+    pub username: Option<String>,
+}
+
+impl From<core::TgBot> for BotDto {
+    fn from(value: core::TgBot) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            username: value.username,
+        }
+    }
+}
+
+pub enum ButtonKindDto {
+    Callback,
+    Url,
+    Buy,
+    Phone,
+    WebApp,
+    SwitchInline,
+    Other,
+}
+
+impl From<core::TgButtonKind> for ButtonKindDto {
+    fn from(value: core::TgButtonKind) -> Self {
+        match value {
+            core::TgButtonKind::Callback => Self::Callback,
+            core::TgButtonKind::Url => Self::Url,
+            core::TgButtonKind::Buy => Self::Buy,
+            core::TgButtonKind::Phone => Self::Phone,
+            core::TgButtonKind::WebApp => Self::WebApp,
+            core::TgButtonKind::SwitchInline => Self::SwitchInline,
+            core::TgButtonKind::Other => Self::Other,
+        }
+    }
+}
+
+pub struct ButtonDto {
+    pub text: String,
+    pub kind: ButtonKindDto,
+    pub data: Option<Vec<u8>>,
+}
+
+impl From<core::TgButton> for ButtonDto {
+    fn from(value: core::TgButton) -> Self {
+        Self {
+            text: value.text,
+            kind: value.kind.into(),
+            data: value.data,
+        }
+    }
+}
+
+pub struct BotMessageDto {
+    pub id: i32,
+    pub from_bot: bool,
+    pub text: String,
+    pub date: i32,
+    pub edit_date: Option<i32>,
+    pub file: Option<FileDto>,
+    pub buttons: Vec<Vec<ButtonDto>>,
+}
+
+impl From<core::TgBotMessage> for BotMessageDto {
+    fn from(value: core::TgBotMessage) -> Self {
+        Self {
+            id: value.id,
+            from_bot: value.from_bot,
+            text: value.text,
+            date: value.date,
+            edit_date: value.edit_date,
+            file: value.file.map(FileDto::from),
+            buttons: value.buttons.into_iter().map(all).collect(),
+        }
+    }
+}
+
+pub struct InlineResultDto {
+    pub id: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub text: Option<String>,
+    pub photo: Option<String>,
+}
+
+impl From<core::TgInlineResult> for InlineResultDto {
+    fn from(value: core::TgInlineResult) -> Self {
+        Self {
+            id: value.id,
+            title: value.title,
+            description: value.description,
+            text: value.text,
+            photo: value.photo,
+        }
+    }
+}
+
+pub struct InlinePageDto {
+    pub results: Vec<InlineResultDto>,
+    pub next: Option<String>,
+}
+
+impl From<core::TgInlinePage> for InlinePageDto {
+    fn from(value: core::TgInlinePage) -> Self {
+        Self {
+            results: all(value.results),
+            next: value.next,
+        }
+    }
+}
+
+pub struct SentDto {
+    pub message: i32,
+    pub date: i32,
+}
+
+impl From<core::TgSent> for SentDto {
+    fn from(value: core::TgSent) -> Self {
+        Self {
+            message: value.message,
+            date: value.date,
+        }
+    }
+}

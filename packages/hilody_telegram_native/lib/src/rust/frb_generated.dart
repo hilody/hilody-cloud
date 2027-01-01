@@ -74,7 +74,7 @@ class TelegramRustLib
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1971472068;
+  int get rustContentHash => 616062486;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -86,6 +86,25 @@ class TelegramRustLib
 }
 
 abstract class TelegramRustLibApi extends BaseApi {
+  Future<InlinePageDto?> crateApiClientBridgeClientAskInline({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required String text,
+    required String offset,
+  });
+
+  Future<BotMessageDto?> crateApiClientBridgeClientBotMessage({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required int id,
+  });
+
+  Future<List<BotMessageDto>> crateApiClientBridgeClientBotMessages({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required int after,
+  });
+
   Future<bool> crateApiClientBridgeClientCancelSignIn({
     required BridgeClient that,
   });
@@ -138,6 +157,11 @@ abstract class TelegramRustLibApi extends BaseApi {
     required int message,
   });
 
+  Future<BotDto> crateApiClientBridgeClientFindBot({
+    required BridgeClient that,
+    required String username,
+  });
+
   Future<void> crateApiClientBridgeClientLogOut({required BridgeClient that});
 
   Future<MarkDto> crateApiClientBridgeClientMark({
@@ -166,6 +190,13 @@ abstract class TelegramRustLibApi extends BaseApi {
   Future<void> crateApiClientBridgeClientOpen({
     required BridgeClient that,
     Uint8List? login,
+  });
+
+  Future<String?> crateApiClientBridgeClientPress({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required int message,
+    required List<int> data,
   });
 
   Future<SignInStepDto> crateApiClientBridgeClientQrNext({
@@ -197,6 +228,12 @@ abstract class TelegramRustLibApi extends BaseApi {
   Future<SignInStepDto> crateApiClientBridgeClientSendCode({
     required BridgeClient that,
     required String phone,
+  });
+
+  Future<SentDto> crateApiClientBridgeClientSendText({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required String text,
   });
 
   Future<SignInStepDto> crateApiClientBridgeClientSignInBot({
@@ -271,6 +308,128 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   });
 
   @override
+  Future<InlinePageDto?> crateApiClientBridgeClientAskInline({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required String text,
+    required String offset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(bot, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_String(offset, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_inline_page_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientAskInlineConstMeta,
+        argValues: [that, bot, text, offset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientAskInlineConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_ask_inline",
+        argNames: ["that", "bot", "text", "offset"],
+      );
+
+  @override
+  Future<BotMessageDto?> crateApiClientBridgeClientBotMessage({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required int id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(bot, serializer);
+          sse_encode_i_32(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_bot_message_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientBotMessageConstMeta,
+        argValues: [that, bot, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientBotMessageConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_bot_message",
+        argNames: ["that", "bot", "id"],
+      );
+
+  @override
+  Future<List<BotMessageDto>> crateApiClientBridgeClientBotMessages({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required int after,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(bot, serializer);
+          sse_encode_i_32(after, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_bot_message_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientBotMessagesConstMeta,
+        argValues: [that, bot, after],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientBotMessagesConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_bot_messages",
+        argNames: ["that", "bot", "after"],
+      );
+
+  @override
   Future<bool> crateApiClientBridgeClientCancelSignIn({
     required BridgeClient that,
   }) {
@@ -285,7 +444,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 4,
             port: port_,
           );
         },
@@ -320,7 +479,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
             serializer,
           );
           sse_encode_StreamSink_list_prim_u_8_strict_Sse(sink, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -359,7 +518,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 6,
             port: port_,
           );
         },
@@ -397,7 +556,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 7,
             port: port_,
           );
         },
@@ -437,7 +596,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 8,
             port: port_,
           );
         },
@@ -475,7 +634,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 9,
             port: port_,
           );
         },
@@ -509,7 +668,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 10,
             port: port_,
           );
         },
@@ -546,7 +705,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 11,
             port: port_,
           );
         },
@@ -590,7 +749,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -630,7 +789,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -652,6 +811,44 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
+  Future<BotDto> crateApiClientBridgeClientFindBot({
+    required BridgeClient that,
+    required String username,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(username, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bot_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientFindBotConstMeta,
+        argValues: [that, username],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientFindBotConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_find_bot",
+        argNames: ["that", "username"],
+      );
+
+  @override
   Future<void> crateApiClientBridgeClientLogOut({required BridgeClient that}) {
     return handler.executeNormal(
       NormalTask(
@@ -664,7 +861,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 15,
             port: port_,
           );
         },
@@ -702,7 +899,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 16,
             port: port_,
           );
         },
@@ -740,7 +937,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 17,
             port: port_,
           );
         },
@@ -774,7 +971,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 18,
             port: port_,
           );
         },
@@ -811,7 +1008,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 19,
             port: port_,
           );
         },
@@ -843,7 +1040,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_32(apiId, serializer);
           sse_encode_String(apiHash, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -880,7 +1077,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 21,
             port: port_,
           );
         },
@@ -902,6 +1099,48 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
+  Future<String?> crateApiClientBridgeClientPress({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required int message,
+    required List<int> data,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(bot, serializer);
+          sse_encode_i_32(message, serializer);
+          sse_encode_list_prim_u_8_loose(data, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientPressConstMeta,
+        argValues: [that, bot, message, data],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientPressConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_press",
+        argNames: ["that", "bot", "message", "data"],
+      );
+
+  @override
   Future<SignInStepDto> crateApiClientBridgeClientQrNext({
     required BridgeClient that,
   }) {
@@ -916,7 +1155,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 23,
             port: port_,
           );
         },
@@ -958,7 +1197,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 24,
             port: port_,
           );
         },
@@ -993,7 +1232,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
             serializer,
           );
           sse_encode_list_record_chat_id_dto_i_64(hashes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1031,7 +1270,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1067,7 +1306,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1105,7 +1344,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1127,6 +1366,46 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
+  Future<SentDto> crateApiClientBridgeClientSendText({
+    required BridgeClient that,
+    required PlatformInt64 bot,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(bot, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 29,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sent_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientSendTextConstMeta,
+        argValues: [that, bot, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientSendTextConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_send_text",
+        argNames: ["that", "bot", "text"],
+      );
+
+  @override
   Future<SignInStepDto> crateApiClientBridgeClientSignInBot({
     required BridgeClient that,
     required String token,
@@ -1143,7 +1422,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1181,7 +1460,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1223,7 +1502,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1261,7 +1540,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1301,7 +1580,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1339,7 +1618,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1377,7 +1656,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1415,7 +1694,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1455,7 +1734,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1482,7 +1761,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1507,7 +1786,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1613,9 +1892,45 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  BotDto dco_decode_bot_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BotDto(
+      id: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      username: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  BotMessageDto dco_decode_bot_message_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return BotMessageDto(
+      id: dco_decode_i_32(arr[0]),
+      fromBot: dco_decode_bool(arr[1]),
+      text: dco_decode_String(arr[2]),
+      date: dco_decode_i_32(arr[3]),
+      editDate: dco_decode_opt_box_autoadd_i_32(arr[4]),
+      file: dco_decode_opt_box_autoadd_file_dto(arr[5]),
+      buttons: dco_decode_list_list_button_dto(arr[6]),
+    );
+  }
+
+  @protected
   AdMediaDto dco_decode_box_autoadd_ad_media_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_ad_media_dto(raw);
+  }
+
+  @protected
+  BotMessageDto dco_decode_box_autoadd_bot_message_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bot_message_dto(raw);
   }
 
   @protected
@@ -1655,6 +1970,12 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  InlinePageDto dco_decode_box_autoadd_inline_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_inline_page_dto(raw);
+  }
+
+  @protected
   MarkDto dco_decode_box_autoadd_mark_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_mark_dto(raw);
@@ -1688,6 +2009,25 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   UserDto dco_decode_box_autoadd_user_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_user_dto(raw);
+  }
+
+  @protected
+  ButtonDto dco_decode_button_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ButtonDto(
+      text: dco_decode_String(arr[0]),
+      kind: dco_decode_button_kind_dto(arr[1]),
+      data: dco_decode_opt_list_prim_u_8_strict(arr[2]),
+    );
+  }
+
+  @protected
+  ButtonKindDto dco_decode_button_kind_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ButtonKindDto.values[raw as int];
   }
 
   @protected
@@ -1890,6 +2230,45 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  InlinePageDto dco_decode_inline_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return InlinePageDto(
+      results: dco_decode_list_inline_result_dto(arr[0]),
+      next: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
+  InlineResultDto dco_decode_inline_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return InlineResultDto(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_opt_String(arr[1]),
+      description: dco_decode_opt_String(arr[2]),
+      text: dco_decode_opt_String(arr[3]),
+      photo: dco_decode_opt_String(arr[4]),
+    );
+  }
+
+  @protected
+  List<BotMessageDto> dco_decode_list_bot_message_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bot_message_dto).toList();
+  }
+
+  @protected
+  List<ButtonDto> dco_decode_list_button_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_button_dto).toList();
+  }
+
+  @protected
   List<ChatDto> dco_decode_list_chat_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_chat_dto).toList();
@@ -1905,6 +2284,18 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   List<FileDto> dco_decode_list_file_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_file_dto).toList();
+  }
+
+  @protected
+  List<InlineResultDto> dco_decode_list_inline_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_inline_result_dto).toList();
+  }
+
+  @protected
+  List<List<ButtonDto>> dco_decode_list_list_button_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_list_button_dto).toList();
   }
 
   @protected
@@ -2005,6 +2396,12 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  BotMessageDto? dco_decode_opt_box_autoadd_bot_message_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bot_message_dto(raw);
+  }
+
+  @protected
   ChatIdDto? dco_decode_opt_box_autoadd_chat_id_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_chat_id_dto(raw);
@@ -2032,6 +2429,12 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  InlinePageDto? dco_decode_opt_box_autoadd_inline_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_inline_page_dto(raw);
   }
 
   @protected
@@ -2137,6 +2540,18 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       done: dco_decode_opt_box_autoadd_report_outcome_dto(arr[0]),
       title: dco_decode_String(arr[1]),
       options: dco_decode_list_report_option_dto(arr[2]),
+    );
+  }
+
+  @protected
+  SentDto dco_decode_sent_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return SentDto(
+      message: dco_decode_i_32(arr[0]),
+      date: dco_decode_i_32(arr[1]),
     );
   }
 
@@ -2376,9 +2791,47 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  BotDto sse_decode_bot_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_username = sse_decode_opt_String(deserializer);
+    return BotDto(id: var_id, name: var_name, username: var_username);
+  }
+
+  @protected
+  BotMessageDto sse_decode_bot_message_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_32(deserializer);
+    var var_fromBot = sse_decode_bool(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_date = sse_decode_i_32(deserializer);
+    var var_editDate = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_file = sse_decode_opt_box_autoadd_file_dto(deserializer);
+    var var_buttons = sse_decode_list_list_button_dto(deserializer);
+    return BotMessageDto(
+      id: var_id,
+      fromBot: var_fromBot,
+      text: var_text,
+      date: var_date,
+      editDate: var_editDate,
+      file: var_file,
+      buttons: var_buttons,
+    );
+  }
+
+  @protected
   AdMediaDto sse_decode_box_autoadd_ad_media_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_ad_media_dto(deserializer));
+  }
+
+  @protected
+  BotMessageDto sse_decode_box_autoadd_bot_message_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bot_message_dto(deserializer));
   }
 
   @protected
@@ -2420,6 +2873,14 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  InlinePageDto sse_decode_box_autoadd_inline_page_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_inline_page_dto(deserializer));
+  }
+
+  @protected
   MarkDto sse_decode_box_autoadd_mark_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_mark_dto(deserializer));
@@ -2457,6 +2918,22 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   UserDto sse_decode_box_autoadd_user_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_user_dto(deserializer));
+  }
+
+  @protected
+  ButtonDto sse_decode_button_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_text = sse_decode_String(deserializer);
+    var var_kind = sse_decode_button_kind_dto(deserializer);
+    var var_data = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    return ButtonDto(text: var_text, kind: var_kind, data: var_data);
+  }
+
+  @protected
+  ButtonKindDto sse_decode_button_kind_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ButtonKindDto.values[inner];
   }
 
   @protected
@@ -2677,6 +3154,57 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  InlinePageDto sse_decode_inline_page_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_results = sse_decode_list_inline_result_dto(deserializer);
+    var var_next = sse_decode_opt_String(deserializer);
+    return InlinePageDto(results: var_results, next: var_next);
+  }
+
+  @protected
+  InlineResultDto sse_decode_inline_result_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_opt_String(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_photo = sse_decode_opt_String(deserializer);
+    return InlineResultDto(
+      id: var_id,
+      title: var_title,
+      description: var_description,
+      text: var_text,
+      photo: var_photo,
+    );
+  }
+
+  @protected
+  List<BotMessageDto> sse_decode_list_bot_message_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BotMessageDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bot_message_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ButtonDto> sse_decode_list_button_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ButtonDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_button_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<ChatDto> sse_decode_list_chat_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2708,6 +3236,34 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     var ans_ = <FileDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_file_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<InlineResultDto> sse_decode_list_inline_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <InlineResultDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_inline_result_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<List<ButtonDto>> sse_decode_list_list_button_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <List<ButtonDto>>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_list_button_dto(deserializer));
     }
     return ans_;
   }
@@ -2870,6 +3426,19 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  BotMessageDto? sse_decode_opt_box_autoadd_bot_message_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bot_message_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ChatIdDto? sse_decode_opt_box_autoadd_chat_id_dto(
     SseDeserializer deserializer,
   ) {
@@ -2923,6 +3492,19 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  InlinePageDto? sse_decode_opt_box_autoadd_inline_page_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_inline_page_dto(deserializer));
     } else {
       return null;
     }
@@ -3059,6 +3641,14 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       title: var_title,
       options: var_options,
     );
+  }
+
+  @protected
+  SentDto sse_decode_sent_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_message = sse_decode_i_32(deserializer);
+    var var_date = sse_decode_i_32(deserializer);
+    return SentDto(message: var_message, date: var_date);
   }
 
   @protected
@@ -3309,12 +3899,44 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_bot_dto(BotDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.username, serializer);
+  }
+
+  @protected
+  void sse_encode_bot_message_dto(
+    BotMessageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.id, serializer);
+    sse_encode_bool(self.fromBot, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_i_32(self.date, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.editDate, serializer);
+    sse_encode_opt_box_autoadd_file_dto(self.file, serializer);
+    sse_encode_list_list_button_dto(self.buttons, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_ad_media_dto(
     AdMediaDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ad_media_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bot_message_dto(
+    BotMessageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bot_message_dto(self, serializer);
   }
 
   @protected
@@ -3366,6 +3988,15 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_inline_page_dto(
+    InlinePageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_inline_page_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_mark_dto(MarkDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_mark_dto(self, serializer);
@@ -3408,6 +4039,23 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   void sse_encode_box_autoadd_user_dto(UserDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_user_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_button_dto(ButtonDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.text, serializer);
+    sse_encode_button_kind_dto(self.kind, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.data, serializer);
+  }
+
+  @protected
+  void sse_encode_button_kind_dto(
+    ButtonKindDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -3566,6 +4214,53 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_inline_page_dto(
+    InlinePageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_inline_result_dto(self.results, serializer);
+    sse_encode_opt_String(self.next, serializer);
+  }
+
+  @protected
+  void sse_encode_inline_result_dto(
+    InlineResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_opt_String(self.title, serializer);
+    sse_encode_opt_String(self.description, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_String(self.photo, serializer);
+  }
+
+  @protected
+  void sse_encode_list_bot_message_dto(
+    List<BotMessageDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bot_message_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_button_dto(
+    List<ButtonDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_button_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_chat_dto(List<ChatDto> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
@@ -3592,6 +4287,30 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_file_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_inline_result_dto(
+    List<InlineResultDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_inline_result_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_list_button_dto(
+    List<List<ButtonDto>> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_list_button_dto(item, serializer);
     }
   }
 
@@ -3755,6 +4474,19 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bot_message_dto(
+    BotMessageDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bot_message_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_chat_id_dto(
     ChatIdDto? self,
     SseSerializer serializer,
@@ -3813,6 +4545,19 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_inline_page_dto(
+    InlinePageDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_inline_page_dto(self, serializer);
     }
   }
 
@@ -3961,6 +4706,13 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_sent_dto(SentDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.message, serializer);
+    sse_encode_i_32(self.date, serializer);
+  }
+
+  @protected
   void sse_encode_sign_in_step_dto(
     SignInStepDto self,
     SseSerializer serializer,
@@ -4098,6 +4850,36 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
         .rust_arc_decrement_strong_count_BridgeClientPtr,
   );
 
+  Future<InlinePageDto?> askInline({
+    required PlatformInt64 bot,
+    required String text,
+    required String offset,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientAskInline(
+    that: this,
+    bot: bot,
+    text: text,
+    offset: offset,
+  );
+
+  Future<BotMessageDto?> botMessage({
+    required PlatformInt64 bot,
+    required int id,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientBotMessage(
+    that: this,
+    bot: bot,
+    id: id,
+  );
+
+  /// `bot`, here and below, is the id of one `find_bot` returned.
+  Future<List<BotMessageDto>> botMessages({
+    required PlatformInt64 bot,
+    required int after,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientBotMessages(
+    that: this,
+    bot: bot,
+    after: after,
+  );
+
   Future<bool> cancelSignIn() => TelegramRustLib.instance.api
       .crateApiClientBridgeClientCancelSignIn(that: this);
 
@@ -4163,6 +4945,11 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
     message: message,
   );
 
+  Future<BotDto> findBot({required String username}) => TelegramRustLib
+      .instance
+      .api
+      .crateApiClientBridgeClientFindBot(that: this, username: username);
+
   Future<void> logOut() =>
       TelegramRustLib.instance.api.crateApiClientBridgeClientLogOut(that: this);
 
@@ -4189,6 +4976,17 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
 
   Future<void> open({Uint8List? login}) => TelegramRustLib.instance.api
       .crateApiClientBridgeClientOpen(that: this, login: login);
+
+  Future<String?> press({
+    required PlatformInt64 bot,
+    required int message,
+    required List<int> data,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientPress(
+    that: this,
+    bot: bot,
+    message: message,
+    data: data,
+  );
 
   Future<SignInStepDto> qrNext() =>
       TelegramRustLib.instance.api.crateApiClientBridgeClientQrNext(that: this);
@@ -4226,6 +5024,15 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
       .instance
       .api
       .crateApiClientBridgeClientSendCode(that: this, phone: phone);
+
+  Future<SentDto> sendText({
+    required PlatformInt64 bot,
+    required String text,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientSendText(
+    that: this,
+    bot: bot,
+    text: text,
+  );
 
   Future<SignInStepDto> signInBot({required String token}) => TelegramRustLib
       .instance

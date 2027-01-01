@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `all`, `file_of`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 class AdMediaDto {
   final AdMediaKindDto kind;
@@ -29,6 +29,91 @@ class AdMediaDto {
 }
 
 enum AdMediaKindDto { photo, silentVideo, video }
+
+class BotDto {
+  final PlatformInt64 id;
+  final String name;
+  final String? username;
+
+  const BotDto({required this.id, required this.name, this.username});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ username.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BotDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          username == other.username;
+}
+
+class BotMessageDto {
+  final int id;
+  final bool fromBot;
+  final String text;
+  final int date;
+  final int? editDate;
+  final FileDto? file;
+  final List<List<ButtonDto>> buttons;
+
+  const BotMessageDto({
+    required this.id,
+    required this.fromBot,
+    required this.text,
+    required this.date,
+    this.editDate,
+    this.file,
+    required this.buttons,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      fromBot.hashCode ^
+      text.hashCode ^
+      date.hashCode ^
+      editDate.hashCode ^
+      file.hashCode ^
+      buttons.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BotMessageDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          fromBot == other.fromBot &&
+          text == other.text &&
+          date == other.date &&
+          editDate == other.editDate &&
+          file == other.file &&
+          buttons == other.buttons;
+}
+
+class ButtonDto {
+  final String text;
+  final ButtonKindDto kind;
+  final Uint8List? data;
+
+  const ButtonDto({required this.text, required this.kind, this.data});
+
+  @override
+  int get hashCode => text.hashCode ^ kind.hashCode ^ data.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ButtonDto &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          kind == other.kind &&
+          data == other.data;
+}
+
+enum ButtonKindDto { callback, url, buy, phone, webApp, switchInline, other }
 
 class ChangesDto {
   final List<FileDto> files;
@@ -436,6 +521,59 @@ class IdPageDto {
           top == other.top;
 }
 
+class InlinePageDto {
+  final List<InlineResultDto> results;
+  final String? next;
+
+  const InlinePageDto({required this.results, this.next});
+
+  @override
+  int get hashCode => results.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InlinePageDto &&
+          runtimeType == other.runtimeType &&
+          results == other.results &&
+          next == other.next;
+}
+
+class InlineResultDto {
+  final String id;
+  final String? title;
+  final String? description;
+  final String? text;
+  final String? photo;
+
+  const InlineResultDto({
+    required this.id,
+    this.title,
+    this.description,
+    this.text,
+    this.photo,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      description.hashCode ^
+      text.hashCode ^
+      photo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InlineResultDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          description == other.description &&
+          text == other.text &&
+          photo == other.photo;
+}
+
 class MarkDto {
   final int pts;
   final int qts;
@@ -511,6 +649,24 @@ class ReportStepDto {
           done == other.done &&
           title == other.title &&
           options == other.options;
+}
+
+class SentDto {
+  final int message;
+  final int date;
+
+  const SentDto({required this.message, required this.date});
+
+  @override
+  int get hashCode => message.hashCode ^ date.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SentDto &&
+          runtimeType == other.runtimeType &&
+          message == other.message &&
+          date == other.date;
 }
 
 /// Exactly one field is set. An enum with data would need `freezed` in Dart.
