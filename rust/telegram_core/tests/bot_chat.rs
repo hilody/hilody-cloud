@@ -225,6 +225,11 @@ async fn a_press_the_bot_does_not_answer_is_not_a_failure() {
     assert_eq!(server.count(PRESS), 1);
 
     let (server, client, bot) = talking().await;
+    server.on(PRESS, rpc_error_of(-503, "Timeout"));
+    assert_eq!(client.press(&bot, 7, b"data").await, Ok(None));
+    assert_eq!(server.count(PRESS), 1);
+
+    let (server, client, bot) = talking().await;
     let shown = tl::types::messages::BotCallbackAnswer {
         alert: true,
         has_url: false,
@@ -249,6 +254,10 @@ async fn a_press_the_bot_does_not_answer_is_not_a_failure() {
 async fn an_inline_query_the_bot_never_answers_is_not_a_network_failure() {
     let (server, client, bot) = talking().await;
     server.on(INLINE, rpc_error("BOT_RESPONSE_TIMEOUT"));
+    assert_eq!(client.ask_inline(&bot, "a", "").await, Ok(None));
+
+    let (server, client, bot) = talking().await;
+    server.on(INLINE, rpc_error_of(-503, "Timeout"));
     assert_eq!(client.ask_inline(&bot, "a", "").await, Ok(None));
 
     let (server, client, bot) = talking().await;

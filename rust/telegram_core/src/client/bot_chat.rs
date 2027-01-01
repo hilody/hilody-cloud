@@ -48,7 +48,9 @@ fn refusal(error: TgError) -> Failure {
 fn silent(error: &TgError) -> bool {
     match error {
         TgError::Unanswered => true,
-        TgError::Rpc { name, .. } => name == "BOT_RESPONSE_TIMEOUT",
+        TgError::Rpc { code, name } => {
+            name == "BOT_RESPONSE_TIMEOUT" || (*code == -503 && name == "Timeout")
+        }
         _ => false,
     }
 }
