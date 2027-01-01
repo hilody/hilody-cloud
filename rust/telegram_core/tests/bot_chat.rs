@@ -239,6 +239,16 @@ async fn a_lost_answer_is_not_sent_again_and_is_not_a_refusal() {
             assert_eq!(found, Some(FailureKind::Network), "{method} {cut}");
             assert_eq!(server.count(method), 1, "{method} {cut}");
         }
+        // A link that dies: neither closed nor answering.
+        let (server, client, bot) = talking().await;
+        server.on(method, None);
+        let found = if method == SEND {
+            kind(client.send_text(&bot, "a").await)
+        } else {
+            kind(client.press(&bot, 1, b"a").await)
+        };
+        assert_eq!(found, Some(FailureKind::Timeout), "{method}");
+        assert_eq!(server.count(method), 1, "{method}");
     }
 }
 
