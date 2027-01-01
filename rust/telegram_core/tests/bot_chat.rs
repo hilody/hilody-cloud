@@ -508,8 +508,8 @@ async fn buttons_keep_their_kind_and_only_callbacks_their_data() {
 #[tokio::test]
 async fn the_chat_is_read_from_a_message_on_with_its_edits() {
     let (server, client, bot) = talking().await;
-    let mut song = said(12, 5, "");
-    song.media = Some(attached(document("audio/mpeg", Vec::new())));
+    let mut file = said(12, 5, "");
+    file.media = Some(attached(document("audio/mpeg", Vec::new())));
     let mut mine = said(11, 5, "mine");
     mine.out = true;
     let first = said(10, 5, "searching");
@@ -520,7 +520,7 @@ async fn the_chat_is_read_from_a_message_on_with_its_edits() {
     server.on(
         HISTORY,
         answer(vec![
-            song.into(),
+            file.into(),
             mine.into(),
             first.into(),
             said(9, 5, "old").into(),
