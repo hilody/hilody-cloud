@@ -704,6 +704,7 @@ impl From<core::TgReportStep> for ReportStepDto {
 
 pub struct BotDto {
     pub id: i64,
+    pub access_hash: i64,
     pub name: String,
     pub username: Option<String>,
 }
@@ -711,6 +712,7 @@ pub struct BotDto {
 impl From<core::TgBot> for BotDto {
     fn from(value: core::TgBot) -> Self {
         Self {
+            access_hash: value.access_hash(),
             id: value.id,
             name: value.name,
             username: value.username,

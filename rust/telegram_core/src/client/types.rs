@@ -287,13 +287,20 @@ pub enum TgReportStep {
     Done(TgReportOutcome),
 }
 
-/// A user Telegram says is a bot. Only `find_bot` makes one.
+/// A user Telegram says is a bot. Only `find_bot` and `open_bot` make one.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TgBot {
     pub id: i64,
     pub(super) access_hash: i64,
     pub name: String,
     pub username: Option<String>,
+}
+
+impl TgBot {
+    /// What `open_bot` takes on a later connection. A secret of the account.
+    pub fn access_hash(&self) -> i64 {
+        self.access_hash
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]

@@ -1,8 +1,8 @@
 //! An account talking to one bot: reading their chat, asking its inline mode,
 //! sending it a text and pressing its buttons, one request a call.
 //!
-//! Every call names a [`TgBot`], which only [`Client::find_bot`] makes, so no
-//! other private chat is reached from here.
+//! Every call names a [`TgBot`], which only [`Client::find_bot`] and
+//! [`Client::open_bot`] make, so no other private chat is reached from here.
 //!
 //! Of a text or a press, only `Refused`, `RateLimited`, `Frozen`,
 //! `LoginRequired` and `ChatUnknown` say it was not done. After any other kind
@@ -217,7 +217,7 @@ impl Client {
     }
 
     /// A bot found on this connection, by its id; `ChatUnknown` before
-    /// [`find_bot`](Self::find_bot).
+    /// [`find_bot`](Self::find_bot) or [`open_bot`](Self::open_bot).
     pub fn bot(&self, id: i64) -> Result<TgBot, Failure> {
         locked(&self.bots)
             .get(&id)
@@ -256,25 +256,64 @@ impl Client {
                     _ => None,
                 })
                 .ok_or(TgError::Protocol)?;
-            if !user.bot {
-                return Err(not_found());
-            }
-            let rules = self.rules(user.restriction_reason.is_some()).await?;
-            if rules.restriction(&user.restriction_reason).is_some() {
-                return Err(not_found());
-            }
-            let access_hash = user.access_hash.ok_or(TgError::Protocol)?;
-            let user = convert::user(user);
-            let bot = TgBot {
-                id: user.id,
-                access_hash,
-                name: user.name,
-                username: user.username,
-            };
-            locked(&self.bots).insert(bot.id, bot.clone());
-            Ok(bot)
+            self.confirm(user).await
         })
         .await
+    }
+
+    /// A bot kept from an earlier connection, by its id and
+    /// [`access_hash`](TgBot::access_hash), without asking for its username.
+    /// `ChatUnknown` when Telegram no longer takes the hash: find it by name
+    /// again. `NotFound` unless it is a bot.
+    pub async fn open_bot(&self, id: i64, access_hash: i64) -> Result<TgBot, Failure> {
+        self.run(async {
+            self.account_only()?;
+            let stale = || Failure::of(FailureKind::ChatUnknown);
+            let request = f::users::GetUsers {
+                id: vec![tl::types::InputUser {
+                    user_id: id,
+                    access_hash,
+                }
+                .into()],
+            };
+            let users = match self.invoke(&request).await {
+                Err(TgError::Rpc { code: 400, .. }) => return Err(stale()),
+                answer => answer.map_err(|error| Failure::from(error).shared())?,
+            };
+            let mut user = users
+                .into_iter()
+                .find_map(|user| match user {
+                    tl::enums::User::User(user) if user.id == id => Some(user),
+                    _ => None,
+                })
+                .ok_or_else(stale)?;
+            // The one Telegram has just taken.
+            user.access_hash = Some(access_hash);
+            self.confirm(user).await
+        })
+        .await
+    }
+
+    /// Takes `user` as a bot that may be talked to on this connection.
+    async fn confirm(&self, user: tl::types::User) -> Result<TgBot, Failure> {
+        let not_found = || Failure::of(FailureKind::NotFound);
+        if !user.bot {
+            return Err(not_found());
+        }
+        let rules = self.rules(user.restriction_reason.is_some()).await?;
+        if rules.restriction(&user.restriction_reason).is_some() {
+            return Err(not_found());
+        }
+        let access_hash = user.access_hash.ok_or(TgError::Protocol)?;
+        let user = convert::user(user);
+        let bot = TgBot {
+            id: user.id,
+            access_hash,
+            name: user.name,
+            username: user.username,
+        };
+        locked(&self.bots).insert(bot.id, bot.clone());
+        Ok(bot)
     }
 
     async fn bot_page(

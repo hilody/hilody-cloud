@@ -368,10 +368,22 @@ void main() {
   });
 
   test('each call about a bot crosses both ways', () async {
-    bridge.answers[#findBot] = () =>
-        Future.value(const BotDto(id: _big, name: _text, username: 'x_bot'));
+    const kept = BotDto(
+      id: _big,
+      accessHash: -_big,
+      name: _text,
+      username: 'x_bot',
+    );
+    bridge.answers[#findBot] = () => Future.value(kept);
     final bot = await client.findBot('x_bot');
-    expect((bot.id, bot.name, bot.username), (_big, _text, 'x_bot'));
+    expect(
+      (bot.id, bot.accessHash, bot.name, bot.username),
+      (_big, -_big, _text, 'x_bot'),
+    );
+    expect(bot.toString(), isNot(contains('$_big')));
+    bridge.answers[#openBot] = () => Future.value(kept);
+    expect((await client.openBot(_big, -_big)).accessHash, -_big);
+    expect(bridge.args[#openBot], {#id: _big, #accessHash: -_big});
 
     final handle = _handle();
     final dto = BotMessageDto(

@@ -156,8 +156,8 @@ abstract interface class TelegramClient {
 }
 
 /// An account talking to one bot, beside [TelegramClient]: that of a bot
-/// session has none of this. A [TgBot] comes from [findBot] of the same
-/// connection; a call with another fails as `chatUnknown`.
+/// session has none of this. A [TgBot] comes from [findBot] or [openBot] of the
+/// same connection; a call with another fails as `chatUnknown`.
 ///
 /// Of [sendText] and [press], which are never sent twice: only `refused`,
 /// `rateLimited`, `frozen`, `loginRequired` and `chatUnknown` say it was not
@@ -166,6 +166,12 @@ abstract interface class TelegramClient {
 abstract interface class TelegramBotChats {
   /// Fails as `notFound` unless [username], without `@`, is that of a bot.
   Future<TgBot> findBot(String username);
+
+  /// A bot kept from an earlier connection, by its [TgBot.id] and
+  /// [TgBot.accessHash], without asking for its username. Fails as
+  /// `chatUnknown` when Telegram no longer takes the hash: [findBot] it again.
+  /// Fails as `notFound` unless it is a bot.
+  Future<TgBot> openBot(int id, int accessHash);
 
   /// The messages of the chat from [after] on, itself included, newest first,
   /// as they are now: an edited one has its [TgBotMessage.editDate]. Files are
@@ -674,8 +680,17 @@ final class TelegramFailure implements Exception {
 
 /// A user Telegram says is a bot.
 final class TgBot {
-  const TgBot({required this.id, required this.name, this.username});
+  const TgBot({
+    required this.id,
+    required this.accessHash,
+    required this.name,
+    this.username,
+  });
   final int id;
+
+  /// With [id], what [TelegramBotChats.openBot] takes. A secret of the account:
+  /// never print or log it.
+  final int accessHash;
   final String name;
   final String? username;
 }

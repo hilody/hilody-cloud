@@ -32,13 +32,20 @@ enum AdMediaKindDto { photo, silentVideo, video }
 
 class BotDto {
   final PlatformInt64 id;
+  final PlatformInt64 accessHash;
   final String name;
   final String? username;
 
-  const BotDto({required this.id, required this.name, this.username});
+  const BotDto({
+    required this.id,
+    required this.accessHash,
+    required this.name,
+    this.username,
+  });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ username.hashCode;
+  int get hashCode =>
+      id.hashCode ^ accessHash.hashCode ^ name.hashCode ^ username.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -46,6 +53,7 @@ class BotDto {
       other is BotDto &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          accessHash == other.accessHash &&
           name == other.name &&
           username == other.username;
 }

@@ -28,7 +28,8 @@ abstract class BridgeClient implements RustOpaqueInterface {
     required int id,
   });
 
-  /// `bot`, here and below, is the id of one `find_bot` returned.
+  /// `bot`, here and below, is the id of one `find_bot` or `open_bot`
+  /// returned.
   /// True: cut short of `after`.
   Future<(List<BotMessageDto>, bool)> botMessages({
     required PlatformInt64 bot,
@@ -91,6 +92,11 @@ abstract class BridgeClient implements RustOpaqueInterface {
       );
 
   Future<void> open({Uint8List? login});
+
+  Future<BotDto> openBot({
+    required PlatformInt64 id,
+    required PlatformInt64 accessHash,
+  });
 
   Future<String?> press({
     required PlatformInt64 bot,

@@ -430,6 +430,12 @@ final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
       _run((bridge) async => botOf(await bridge.findBot(username: username)));
 
   @override
+  Future<TgBot> openBot(int id, int accessHash) => _run(
+    (bridge) async =>
+        botOf(await bridge.openBot(id: id, accessHash: accessHash)),
+  );
+
+  @override
   Future<({List<TgBotMessage> messages, bool cut})> botMessages(
     TgBot bot, {
     int after = 0,

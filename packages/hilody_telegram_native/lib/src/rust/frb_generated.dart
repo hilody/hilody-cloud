@@ -74,7 +74,7 @@ class TelegramRustLib
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 616062486;
+  int get rustContentHash => 1625479193;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -190,6 +190,12 @@ abstract class TelegramRustLibApi extends BaseApi {
   Future<void> crateApiClientBridgeClientOpen({
     required BridgeClient that,
     Uint8List? login,
+  });
+
+  Future<BotDto> crateApiClientBridgeClientOpenBot({
+    required BridgeClient that,
+    required PlatformInt64 id,
+    required PlatformInt64 accessHash,
   });
 
   Future<String?> crateApiClientBridgeClientPress({
@@ -1099,6 +1105,46 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
+  Future<BotDto> crateApiClientBridgeClientOpenBot({
+    required BridgeClient that,
+    required PlatformInt64 id,
+    required PlatformInt64 accessHash,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          sse_encode_i_64(accessHash, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bot_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientOpenBotConstMeta,
+        argValues: [that, id, accessHash],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientOpenBotConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_open_bot",
+        argNames: ["that", "id", "accessHash"],
+      );
+
+  @override
   Future<String?> crateApiClientBridgeClientPress({
     required BridgeClient that,
     required PlatformInt64 bot,
@@ -1119,7 +1165,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1155,7 +1201,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1197,7 +1243,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1232,7 +1278,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
             serializer,
           );
           sse_encode_list_record_chat_id_dto_i_64(hashes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1270,7 +1316,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1306,7 +1352,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1344,7 +1390,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1384,7 +1430,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1422,7 +1468,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1460,7 +1506,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1502,7 +1548,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1540,7 +1586,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1580,7 +1626,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1618,7 +1664,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1656,7 +1702,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1694,7 +1740,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1734,7 +1780,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1761,7 +1807,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1786,7 +1832,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1895,12 +1941,13 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   BotDto dco_decode_bot_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return BotDto(
       id: dco_decode_i_64(arr[0]),
-      name: dco_decode_String(arr[1]),
-      username: dco_decode_opt_String(arr[2]),
+      accessHash: dco_decode_i_64(arr[1]),
+      name: dco_decode_String(arr[2]),
+      username: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -2806,9 +2853,15 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   BotDto sse_decode_bot_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_i_64(deserializer);
+    var var_accessHash = sse_decode_i_64(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_username = sse_decode_opt_String(deserializer);
-    return BotDto(id: var_id, name: var_name, username: var_username);
+    return BotDto(
+      id: var_id,
+      accessHash: var_accessHash,
+      name: var_name,
+      username: var_username,
+    );
   }
 
   @protected
@@ -3924,6 +3977,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   void sse_encode_bot_dto(BotDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.id, serializer);
+    sse_encode_i_64(self.accessHash, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_opt_String(self.username, serializer);
   }
@@ -4902,7 +4956,8 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
     id: id,
   );
 
-  /// `bot`, here and below, is the id of one `find_bot` returned.
+  /// `bot`, here and below, is the id of one `find_bot` or `open_bot`
+  /// returned.
   /// True: cut short of `after`.
   Future<(List<BotMessageDto>, bool)> botMessages({
     required PlatformInt64 bot,
@@ -5009,6 +5064,15 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
 
   Future<void> open({Uint8List? login}) => TelegramRustLib.instance.api
       .crateApiClientBridgeClientOpen(that: this, login: login);
+
+  Future<BotDto> openBot({
+    required PlatformInt64 id,
+    required PlatformInt64 accessHash,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientOpenBot(
+    that: this,
+    id: id,
+    accessHash: accessHash,
+  );
 
   Future<String?> press({
     required PlatformInt64 bot,

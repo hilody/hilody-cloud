@@ -136,8 +136,12 @@ TgReportStep reportStepOf(ReportStepDto dto) {
   ]);
 }
 
-TgBot botOf(BotDto dto) =>
-    TgBot(id: dto.id, name: dto.name, username: dto.username);
+TgBot botOf(BotDto dto) => TgBot(
+  id: dto.id,
+  accessHash: dto.accessHash,
+  name: dto.name,
+  username: dto.username,
+);
 
 /// [file] is converted by the client, which keeps its handle.
 TgBotMessage botMessageOf(BotMessageDto dto, {required TgFile? file}) {

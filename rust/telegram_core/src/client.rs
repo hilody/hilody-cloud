@@ -81,7 +81,7 @@ pub struct Client {
     palette: OnceCell<sponsored::Palette>,
     /// What the newest chat listings have returned, by their number.
     listed: Mutex<BTreeMap<u64, Listed>>,
-    /// The bots `find_bot` has confirmed on this connection.
+    /// The bots `find_bot` and `open_bot` have confirmed on this connection.
     bots: Mutex<HashMap<i64, TgBot>>,
     /// The account's own id, once known: its Saved Messages.
     me: Mutex<Option<i64>>,

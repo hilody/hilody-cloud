@@ -34,12 +34,13 @@ Any other method is refused before it reaches the network.
 - The account's list allows the methods that send a text and press a button. It
   names methods, not who they are sent to: that limit is in
   [`client/bot_chat.rs`](rust/telegram_core/src/client/bot_chat.rs), which takes
-  only a bot that `findBot` has confirmed. Through `TelegramBotChats` a text or a
+  only a bot that `findBot` or `openBot` has confirmed. Through `TelegramBotChats` a text or a
   press goes out only when the caller asks, and neither is ever repeated. The
   library sends no message to a person, a group or a channel and no file, and it
   edits and deletes no message. Besides signing in and out, the only other writes
   are the reports on sponsored messages, below. The same interface finds a bot by
-  its username, reads the chat with it and asks its inline mode. The bot's list
+  its username, or opens one again by the id and access hash kept from
+  before, reads the chat with it and asks its inline mode. The bot's list
   can send nothing.
 - Neither list changes account settings. Signing in and out does add and remove a
   session on the account.

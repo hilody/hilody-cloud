@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 616062486;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1625479193;
 
 // Section: executor
 
@@ -1273,6 +1273,68 @@ fn wire__crate__api__client__BridgeClient_open_impl(
         },
     )
 }
+fn wire__crate__api__client__BridgeClient_open_bot_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BridgeClient_open_bot",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BridgeClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <i64>::sse_decode(&mut deserializer);
+            let api_access_hash = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::types::FailureDto>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::BridgeClient::open_bot(
+                            &*api_that_guard,
+                            api_id,
+                            api_access_hash,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__client__BridgeClient_press_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2451,10 +2513,12 @@ impl SseDecode for crate::api::types::BotDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <i64>::sse_decode(deserializer);
+        let mut var_accessHash = <i64>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_username = <Option<String>>::sse_decode(deserializer);
         return crate::api::types::BotDto {
             id: var_id,
+            access_hash: var_accessHash,
             name: var_name,
             username: var_username,
         };
@@ -3569,80 +3633,83 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         21 => wire__crate__api__client__BridgeClient_open_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__client__BridgeClient_press_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        22 => {
+            wire__crate__api__client__BridgeClient_open_bot_impl(port, ptr, rust_vec_len, data_len)
+        }
+        23 => wire__crate__api__client__BridgeClient_press_impl(port, ptr, rust_vec_len, data_len),
+        24 => {
             wire__crate__api__client__BridgeClient_qr_next_impl(port, ptr, rust_vec_len, data_len)
         }
-        24 => {
+        25 => {
             wire__crate__api__client__BridgeClient_read_part_impl(port, ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__api__client__BridgeClient_report_sponsored_impl(
+        27 => wire__crate__api__client__BridgeClient_report_sponsored_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => wire__crate__api__client__BridgeClient_resend_code_impl(
+        28 => wire__crate__api__client__BridgeClient_resend_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        28 => {
+        29 => {
             wire__crate__api__client__BridgeClient_send_code_impl(port, ptr, rust_vec_len, data_len)
         }
-        29 => {
+        30 => {
             wire__crate__api__client__BridgeClient_send_text_impl(port, ptr, rust_vec_len, data_len)
         }
-        30 => wire__crate__api__client__BridgeClient_sign_in_bot_impl(
+        31 => wire__crate__api__client__BridgeClient_sign_in_bot_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => {
+        32 => {
             wire__crate__api__client__BridgeClient_sponsored_impl(port, ptr, rust_vec_len, data_len)
         }
-        32 => wire__crate__api__client__BridgeClient_sponsored_clicked_impl(
+        33 => wire__crate__api__client__BridgeClient_sponsored_clicked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        33 => wire__crate__api__client__BridgeClient_sponsored_viewed_impl(
+        34 => wire__crate__api__client__BridgeClient_sponsored_viewed_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        34 => wire__crate__api__client__BridgeClient_started_by_impl(
+        35 => wire__crate__api__client__BridgeClient_started_by_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        35 => wire__crate__api__client__BridgeClient_submit_code_impl(
+        36 => wire__crate__api__client__BridgeClient_submit_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__client__BridgeClient_submit_password_impl(
+        37 => wire__crate__api__client__BridgeClient_submit_password_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => {
+        38 => {
             wire__crate__api__client__BridgeClient_thumbnail_impl(port, ptr, rust_vec_len, data_len)
         }
-        38 => wire__crate__api__client__BridgeClient_topic_titles_impl(
+        39 => wire__crate__api__client__BridgeClient_topic_titles_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__types__sign_in_step_dto_default_impl(
+        41 => wire__crate__api__types__sign_in_step_dto_default_impl(
             port,
             ptr,
             rust_vec_len,
@@ -3662,8 +3729,8 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         5 => wire__crate__api__client__BridgeClient_changes_impl(ptr, rust_vec_len, data_len),
         20 => wire__crate__api__client__BridgeClient_new_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__client__BridgeClient_remember_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__client__bridge_version_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__client__BridgeClient_remember_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__client__bridge_version_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3730,6 +3797,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::BotDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.id.into_into_dart().into_dart(),
+            self.access_hash.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.username.into_into_dart().into_dart(),
         ]
@@ -4588,6 +4656,7 @@ impl SseEncode for crate::api::types::BotDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i64>::sse_encode(self.id, serializer);
+        <i64>::sse_encode(self.access_hash, serializer);
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.username, serializer);
     }

@@ -380,7 +380,15 @@ impl BridgeClient {
             .map_err(FailureDto::from)
     }
 
-    /// `bot`, here and below, is the id of one `find_bot` returned.
+    pub async fn open_bot(&self, id: i64, access_hash: i64) -> Result<BotDto, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move { client.open_bot(id, access_hash).await.map(Into::into) })
+            .await
+            .map_err(FailureDto::from)
+    }
+
+    /// `bot`, here and below, is the id of one `find_bot` or `open_bot`
+    /// returned.
     /// True: cut short of `after`.
     pub async fn bot_messages(
         &self,

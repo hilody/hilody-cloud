@@ -130,6 +130,57 @@ async fn only_a_bot_is_found() {
     assert_eq!(server.count(RESOLVE), 0);
 }
 
+/// What `users.getUsers` answers: user `id`, a bot or not.
+fn users(id: i64, bot: bool) -> Option<Vec<u8>> {
+    let mut found = user(id);
+    found.bot = bot;
+    found.bot_info_version = bot.then_some(1);
+    Some(bytes(vec![tl::enums::User::User(found)]))
+}
+
+#[tokio::test]
+async fn a_kept_bot_is_opened_again_without_its_username() {
+    let (_, _, kept) = talking().await;
+    let server = Server::new();
+    server.on(USERS, users(5, true));
+    let client = opened(&server, Kind::Account).await;
+    let bot = client.open_bot(kept.id, kept.access_hash()).await.unwrap();
+    assert_eq!((bot.id, bot.access_hash()), (5, 50));
+    assert_eq!(format!("{bot:?}"), "TgBot");
+    assert_eq!(client.bot(5), Ok(bot));
+    assert_eq!(server.count(RESOLVE), 0);
+    let sent = f::users::GetUsers::from_bytes(&server.sent(USERS)[4..]).unwrap();
+    let wanted: tl::enums::InputUser = tl::types::InputUser {
+        user_id: 5,
+        access_hash: 50,
+    }
+    .into();
+    assert_eq!(sent.id[0].to_bytes(), wanted.to_bytes());
+}
+
+#[tokio::test]
+async fn only_a_bot_telegram_still_names_is_opened_again() {
+    let empty = tl::enums::User::Empty(tl::types::UserEmpty { id: 5 });
+    for (found, wanted) in [
+        (users(5, false), FailureKind::NotFound),
+        (users(6, true), FailureKind::ChatUnknown),
+        (Some(bytes(vec![empty])), FailureKind::ChatUnknown),
+        (
+            Some(bytes(Vec::<tl::enums::User>::new())),
+            FailureKind::ChatUnknown,
+        ),
+        (rpc_error("USER_ID_INVALID"), FailureKind::ChatUnknown),
+        (rpc_error("PEER_ID_INVALID"), FailureKind::ChatUnknown),
+        (rpc_error_of(420, "FLOOD_WAIT_7"), FailureKind::RateLimited),
+    ] {
+        let server = Server::new();
+        server.on(USERS, found);
+        let client = opened(&server, Kind::Account).await;
+        assert_eq!(kind(client.open_bot(5, 50).await), Some(wanted));
+        assert_eq!(kind(client.bot(5)), Some(FailureKind::ChatUnknown));
+    }
+}
+
 #[tokio::test]
 async fn a_bot_session_talks_to_no_bot() {
     let (_, _, bot) = talking().await;
@@ -137,6 +188,7 @@ async fn a_bot_session_talks_to_no_bot() {
     let client = opened(&server, Kind::Bot).await;
     let refused = Some(FailureKind::Network);
     assert_eq!(kind(client.find_bot("some_bot").await), refused);
+    assert_eq!(kind(client.open_bot(5, 50).await), refused);
     assert_eq!(kind(client.bot_messages(&bot, 0).await), refused);
     assert_eq!(kind(client.bot_message(&bot, 1).await), refused);
     assert_eq!(kind(client.ask_inline(&bot, "a", "").await), refused);
