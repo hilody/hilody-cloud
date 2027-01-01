@@ -2246,6 +2246,7 @@ impl SseDecode for crate::api::types::FailureKindDto {
             27 => crate::api::types::FailureKindDto::OtherAccount,
             28 => crate::api::types::FailureKindDto::NotKept,
             29 => crate::api::types::FailureKindDto::Busy,
+            30 => crate::api::types::FailureKindDto::Refused,
             _ => unreachable!("Invalid variant for FailureKindDto: {}", inner),
         };
     }
@@ -3357,6 +3358,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::FailureKindDto {
             Self::OtherAccount => 27.into_dart(),
             Self::NotKept => 28.into_dart(),
             Self::Busy => 29.into_dart(),
+            Self::Refused => 30.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -3991,6 +3993,7 @@ impl SseEncode for crate::api::types::FailureKindDto {
                 crate::api::types::FailureKindDto::OtherAccount => 27,
                 crate::api::types::FailureKindDto::NotKept => 28,
                 crate::api::types::FailureKindDto::Busy => 29,
+                crate::api::types::FailureKindDto::Refused => 30,
                 _ => {
                     unimplemented!("");
                 }

@@ -241,6 +241,7 @@ enum FailureKindDto {
   otherAccount,
   notKept,
   busy,
+  refused,
 }
 
 class FileDto {

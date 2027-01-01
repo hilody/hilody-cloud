@@ -36,6 +36,7 @@ pub enum FailureKindDto {
     OtherAccount,
     NotKept,
     Busy,
+    Refused,
 }
 
 impl From<FailureKind> for FailureKindDto {
@@ -71,6 +72,7 @@ impl From<FailureKind> for FailureKindDto {
             FailureKind::OtherAccount => Self::OtherAccount,
             FailureKind::NotKept => Self::NotKept,
             FailureKind::Busy => Self::Busy,
+            FailureKind::Refused => Self::Refused,
         }
     }
 }

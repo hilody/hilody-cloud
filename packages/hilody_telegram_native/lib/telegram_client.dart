@@ -612,6 +612,9 @@ enum TelegramFailureKind {
 
   /// Not sent: another call of this sign-in still runs.
   busy,
+
+  /// Telegram refused what [TelegramBotChats] asked: nothing was done.
+  refused,
 }
 
 /// Carries no text of the server.

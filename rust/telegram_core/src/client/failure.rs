@@ -42,6 +42,8 @@ pub enum FailureKind {
     OtherAccount,
     NotKept,
     Busy,
+    /// Telegram refused what was asked of a bot: nothing was done.
+    Refused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
