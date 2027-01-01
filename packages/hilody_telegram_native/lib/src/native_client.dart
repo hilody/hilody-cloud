@@ -40,7 +40,7 @@ Future<String> telegramNativeVersion() async {
 
 /// One connection to the real Telegram servers. Every failure of the library or
 /// of the bindings is a `network` one: it blames no chat.
-final class NativeTelegramClient implements TelegramClient {
+final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
   NativeTelegramClient({required int apiId, required String apiHash})
     : this.over(() async {
         await _load();
@@ -419,6 +419,53 @@ final class NativeTelegramClient implements TelegramClient {
           await bridge.reportSponsored(randomId: post.randomId, option: option),
         ),
       );
+
+  TgBotMessage _botMessage(BotMessageDto dto) {
+    final file = dto.file;
+    return botMessageOf(dto, file: file == null ? null : _file(file));
+  }
+
+  @override
+  Future<TgBot> findBot(String username) =>
+      _run((bridge) async => botOf(await bridge.findBot(username: username)));
+
+  @override
+  Future<List<TgBotMessage>> botMessages(TgBot bot, {int after = 0}) => _run(
+    (bridge) async => [
+      for (final message in await bridge.botMessages(bot: bot.id, after: after))
+        _botMessage(message),
+    ],
+  );
+
+  @override
+  Future<TgBotMessage?> botMessage(TgBot bot, int id) => _run((bridge) async {
+    final message = await bridge.botMessage(bot: bot.id, id: id);
+    return message == null ? null : _botMessage(message);
+  });
+
+  @override
+  Future<TgInlinePage?> askInline(
+    TgBot bot,
+    String text, {
+    String offset = '',
+  }) => _run((bridge) async {
+    final page = await bridge.askInline(
+      bot: bot.id,
+      text: text,
+      offset: offset,
+    );
+    return page == null ? null : inlinePageOf(page);
+  });
+
+  @override
+  Future<TgSent> sendText(TgBot bot, String text) => _run((bridge) async {
+    final sent = await bridge.sendText(bot: bot.id, text: text);
+    return TgSent(sent.message, timeOf(sent.date));
+  });
+
+  @override
+  Future<String?> press(TgBot bot, int message, List<int> data) =>
+      _run((bridge) => bridge.press(bot: bot.id, message: message, data: data));
 
   @override
   Future<void> close() {

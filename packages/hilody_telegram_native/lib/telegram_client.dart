@@ -155,6 +155,38 @@ abstract interface class TelegramClient {
   Future<void> close();
 }
 
+/// An account talking to one bot, beside [TelegramClient]: that of a bot
+/// session has none of this. A [TgBot] comes from [findBot] of the same
+/// connection; a call with another fails as `chatUnknown`.
+///
+/// Of [sendText] and [press], which are never sent twice: `refused` and
+/// `rateLimited` say Telegram did not do it; `timeout` and `network` say the
+/// answer was lost, and it may have been done.
+abstract interface class TelegramBotChats {
+  /// Fails as `notFound` unless [username], without `@`, is that of a bot.
+  Future<TgBot> findBot(String username);
+
+  /// The newest 100 messages of the chat from [after] on, itself included,
+  /// newest first, as they are now: an edited one has its
+  /// [TgBotMessage.editDate]. Files are read by [TelegramClient.part].
+  Future<List<TgBotMessage>> botMessages(TgBot bot, {int after = 0});
+
+  /// Null when the message is gone, or is not one of this bot's chat. Also
+  /// how the file of one is read again.
+  Future<TgBotMessage?> botMessage(TgBot bot, int id);
+
+  /// One page of the bot's inline results, [offset] empty for the first. Null
+  /// when the bot did not answer.
+  Future<TgInlinePage?> askInline(TgBot bot, String text, {String offset = ''});
+
+  Future<TgSent> sendText(TgBot bot, String text);
+
+  /// Presses the callback button with [data] under [message], and returns what
+  /// the bot shows for it. Null when it shows nothing, or did not answer: it
+  /// often acts all the same.
+  Future<String?> press(TgBot bot, int message, List<int> data);
+}
+
 typedef TelegramClientFactory = TelegramClient Function();
 
 /// The session of one account: whoever holds it acts as that account.
@@ -630,4 +662,83 @@ final class TelegramFailure implements Exception {
 
   @override
   String toString() => 'TelegramFailure(${kind.name}, $seconds s, $code)';
+}
+
+/// A user Telegram says is a bot.
+final class TgBot {
+  const TgBot({required this.id, required this.name, this.username});
+  final int id;
+  final String name;
+  final String? username;
+}
+
+/// A message of the chat with a bot.
+final class TgBotMessage {
+  const TgBotMessage({
+    required this.id,
+    required this.fromBot,
+    required this.text,
+    required this.date,
+    this.editDate,
+    this.file,
+    this.buttons = const [],
+  });
+  final int id;
+
+  /// Sent by the bot, not by the account.
+  final bool fromBot;
+  final String text;
+  final DateTime date;
+
+  /// When it was last edited.
+  final DateTime? editDate;
+  final TgFile? file;
+
+  /// Row by row.
+  final List<List<TgButton>> buttons;
+}
+
+enum TgButtonKind { callback, url, buy, phone, webApp, switchInline, other }
+
+final class TgButton {
+  const TgButton(this.text, this.kind, {this.data});
+  final String text;
+  final TgButtonKind kind;
+
+  /// What [TelegramBotChats.press] sends; of [TgButtonKind.callback] only.
+  final List<int>? data;
+}
+
+final class TgInlineResult {
+  const TgInlineResult({
+    required this.id,
+    this.title,
+    this.description,
+    this.text,
+    this.photo,
+  });
+  final String id;
+  final String? title;
+  final String? description;
+
+  /// What choosing it would send.
+  final String? text;
+
+  /// The link of its picture.
+  final String? photo;
+}
+
+final class TgInlinePage {
+  const TgInlinePage(this.results, {this.next});
+  final List<TgInlineResult> results;
+
+  /// The `offset` of the next page; null on the last one.
+  final String? next;
+}
+
+/// The message a text became.
+final class TgSent {
+  const TgSent(this.message, this.date);
+  final int message;
+  final DateTime date;
 }
