@@ -159,9 +159,10 @@ abstract interface class TelegramClient {
 /// session has none of this. A [TgBot] comes from [findBot] of the same
 /// connection; a call with another fails as `chatUnknown`.
 ///
-/// Of [sendText] and [press], which are never sent twice: `refused` and
-/// `rateLimited` say Telegram did not do it; `timeout` and `network` say the
-/// answer was lost, and it may have been done.
+/// Of [sendText] and [press], which are never sent twice: only `refused`,
+/// `rateLimited`, `frozen`, `loginRequired` and `chatUnknown` say it was not
+/// done. After any other kind, `protocol` and `closed` among them, it may have
+/// been done.
 abstract interface class TelegramBotChats {
   /// Fails as `notFound` unless [username], without `@`, is that of a bot.
   Future<TgBot> findBot(String username);

@@ -166,6 +166,25 @@ async fn a_lost_answer_is_not_sent_again_and_is_not_a_refusal() {
     }
 }
 
+/// Not one of the kinds that say nothing was done.
+#[tokio::test]
+async fn a_text_taken_but_not_named_may_have_been_sent() {
+    let (server, client, bot) = talking().await;
+    let nameless = tl::types::Updates {
+        updates: Vec::new(),
+        users: Vec::new(),
+        chats: Vec::new(),
+        date: 1000,
+        seq: 0,
+    };
+    server.on(SEND, Some(bytes(tl::enums::Updates::from(nameless))));
+    assert_eq!(
+        kind(client.send_text(&bot, "a").await),
+        Some(FailureKind::Protocol)
+    );
+    assert_eq!(server.count(SEND), 1);
+}
+
 #[tokio::test]
 async fn a_refusal_of_telegram_says_so() {
     for (error, wanted) in [

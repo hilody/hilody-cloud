@@ -4,8 +4,8 @@
 //! Every call names a [`TgBot`], which only [`Client::find_bot`] makes, so no
 //! other private chat is reached from here.
 //!
-//! Of a text or a press: [`FailureKind::Refused`], like a rate limit, says
-//! Telegram did not do it; `Timeout` and `Network` say the answer was lost, and
+//! Of a text or a press, only `Refused`, `RateLimited`, `Frozen`,
+//! `LoginRequired` and `ChatUnknown` say it was not done. After any other kind
 //! it may have been done.
 
 use std::time::{SystemTime, UNIX_EPOCH};
