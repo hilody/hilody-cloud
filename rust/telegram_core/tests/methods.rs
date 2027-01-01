@@ -20,13 +20,13 @@ fn table() -> Vec<(&'static str, u32, bool, bool)> {
         f::auth::ExportAuthorization,
         f::auth::ImportAuthorization,
         f::users::GetUsers,
+        f::contacts::ResolveUsername,
         f::messages::GetMessages,
         f::channels::GetMessages,
         f::upload::GetFile,
     ];
     let bot = ids![
         f::auth::ImportBotAuthorization,
-        f::contacts::ResolveUsername,
         f::channels::GetChannels,
         f::channels::GetFullChannel,
         f::messages::GetForumTopicsById,
@@ -53,6 +53,9 @@ fn table() -> Vec<(&'static str, u32, bool, bool)> {
         f::messages::ViewSponsoredMessage,
         f::messages::ClickSponsoredMessage,
         f::messages::ReportSponsoredMessage,
+        f::messages::GetInlineBotResults,
+        f::messages::SendMessage,
+        f::messages::GetBotCallbackAnswer,
     ];
     let both = both.map(|(name, id)| (name, id, true, true));
     let bot = bot.map(|(name, id)| (name, id, true, false));
@@ -119,7 +122,10 @@ fn sending_and_changing_the_account_are_refused_everywhere() {
     for env in ENVS {
         for kind in [Kind::Bot, Kind::Account] {
             for (name, id) in ids![
-                f::messages::SendMessage,
+                f::messages::SendMedia,
+                f::messages::SendInlineBotResult,
+                f::messages::ForwardMessages,
+                f::messages::EditMessage,
                 f::messages::ReadHistory,
                 f::messages::DeleteMessages,
                 f::account::DeleteAccount,
@@ -149,6 +155,8 @@ fn signing_in_and_out_is_never_resent() {
         f::messages::ViewSponsoredMessage,
         f::messages::ClickSponsoredMessage,
         f::messages::ReportSponsoredMessage,
+        f::messages::SendMessage,
+        f::messages::GetBotCallbackAnswer,
     ] {
         assert!(!may_resend(id), "{name}");
     }

@@ -26,7 +26,7 @@ const BOT: &[u32] = &[
     f::upload::GetFile::CONSTRUCTOR_ID,
 ];
 
-/// An account: reading, signing in and signing out.
+/// An account: reading, signing in and out, and talking to a bot.
 const ACCOUNT: &[u32] = &[
     f::help::GetConfig::CONSTRUCTOR_ID,
     f::help::GetAppConfig::CONSTRUCTOR_ID,
@@ -52,7 +52,13 @@ const ACCOUNT: &[u32] = &[
     f::help::GetPeerColors::CONSTRUCTOR_ID,
     // The 100 messages of one chat up to an id: a search needs a filter or a query.
     f::messages::GetHistory::CONSTRUCTOR_ID,
-    // The only writes: what Telegram's terms ask of an app that shows sponsored
+    // Talking to a bot: its username, its inline mode and, when the caller asks,
+    // a text to it or a press of one of its buttons.
+    f::contacts::ResolveUsername::CONSTRUCTOR_ID,
+    f::messages::GetInlineBotResults::CONSTRUCTOR_ID,
+    f::messages::SendMessage::CONSTRUCTOR_ID,
+    f::messages::GetBotCallbackAnswer::CONSTRUCTOR_ID,
+    // The other writes: what Telegram's terms ask of an app that shows sponsored
     // messages.
     f::messages::ViewSponsoredMessage::CONSTRUCTOR_ID,
     f::messages::ClickSponsoredMessage::CONSTRUCTOR_ID,
@@ -93,6 +99,9 @@ const ONCE: &[u32] = &[
     f::messages::ViewSponsoredMessage::CONSTRUCTOR_ID,
     f::messages::ClickSponsoredMessage::CONSTRUCTOR_ID,
     f::messages::ReportSponsoredMessage::CONSTRUCTOR_ID,
+    // A message or a press that arrived twice would act twice.
+    f::messages::SendMessage::CONSTRUCTOR_ID,
+    f::messages::GetBotCallbackAnswer::CONSTRUCTOR_ID,
 ];
 
 pub fn may_resend(constructor: u32) -> bool {
