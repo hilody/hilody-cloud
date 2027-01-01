@@ -67,6 +67,9 @@ TgChat chatFrom(ChatDto dto) => TgChat(
   supergroup: dto.supergroup,
 );
 
+DateTime timeOf(int seconds) =>
+    DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+
 TgFile fileOf(FileDto dto) {
   final duration = dto.duration;
   final date = dto.date;
@@ -84,9 +87,7 @@ TgFile fileOf(FileDto dto) {
     title: dto.title,
     performer: dto.performer,
     duration: duration == null ? null : Duration(seconds: duration),
-    date: date == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(date * 1000, isUtc: true),
+    date: date == null ? null : timeOf(date),
     music: dto.music,
     voice: dto.voice,
     topic: dto.topic,
@@ -134,3 +135,45 @@ TgReportStep reportStepOf(ReportStepDto dto) {
       TgReportOption(option.text, option.option),
   ]);
 }
+
+TgBot botOf(BotDto dto) => TgBot(
+  id: dto.id,
+  accessHash: dto.accessHash,
+  name: dto.name,
+  username: dto.username,
+);
+
+/// [file] is converted by the client, which keeps its handle.
+TgBotMessage botMessageOf(BotMessageDto dto, {required TgFile? file}) {
+  final edited = dto.editDate;
+  return TgBotMessage(
+    id: dto.id,
+    fromBot: dto.fromBot,
+    text: dto.text,
+    date: timeOf(dto.date),
+    editDate: edited == null ? null : timeOf(edited),
+    file: file,
+    buttons: [
+      for (final row in dto.buttons)
+        [
+          for (final button in row)
+            TgButton(
+              button.text,
+              TgButtonKind.values.byName(button.kind.name),
+              data: button.data,
+            ),
+        ],
+    ],
+  );
+}
+
+TgInlinePage inlinePageOf(InlinePageDto dto) => TgInlinePage([
+  for (final result in dto.results)
+    TgInlineResult(
+      id: result.id,
+      title: result.title,
+      description: result.description,
+      text: result.text,
+      photo: result.photo,
+    ),
+], next: dto.next);

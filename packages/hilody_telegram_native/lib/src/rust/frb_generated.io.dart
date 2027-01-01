@@ -69,7 +69,16 @@ abstract class TelegramRustLibApiImplPlatform
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  BotDto dco_decode_bot_dto(dynamic raw);
+
+  @protected
+  BotMessageDto dco_decode_bot_message_dto(dynamic raw);
+
+  @protected
   AdMediaDto dco_decode_box_autoadd_ad_media_dto(dynamic raw);
+
+  @protected
+  BotMessageDto dco_decode_box_autoadd_bot_message_dto(dynamic raw);
 
   @protected
   ChatIdDto dco_decode_box_autoadd_chat_id_dto(dynamic raw);
@@ -90,6 +99,9 @@ abstract class TelegramRustLibApiImplPlatform
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  InlinePageDto dco_decode_box_autoadd_inline_page_dto(dynamic raw);
+
+  @protected
   MarkDto dco_decode_box_autoadd_mark_dto(dynamic raw);
 
   @protected
@@ -106,6 +118,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   UserDto dco_decode_box_autoadd_user_dto(dynamic raw);
+
+  @protected
+  ButtonDto dco_decode_button_dto(dynamic raw);
+
+  @protected
+  ButtonKindDto dco_decode_button_kind_dto(dynamic raw);
 
   @protected
   ChangesDto dco_decode_changes_dto(dynamic raw);
@@ -159,6 +177,18 @@ abstract class TelegramRustLibApiImplPlatform
   IdPageDto dco_decode_id_page_dto(dynamic raw);
 
   @protected
+  InlinePageDto dco_decode_inline_page_dto(dynamic raw);
+
+  @protected
+  InlineResultDto dco_decode_inline_result_dto(dynamic raw);
+
+  @protected
+  List<BotMessageDto> dco_decode_list_bot_message_dto(dynamic raw);
+
+  @protected
+  List<ButtonDto> dco_decode_list_button_dto(dynamic raw);
+
+  @protected
   List<ChatDto> dco_decode_list_chat_dto(dynamic raw);
 
   @protected
@@ -166,6 +196,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   List<FileDto> dco_decode_list_file_dto(dynamic raw);
+
+  @protected
+  List<InlineResultDto> dco_decode_list_inline_result_dto(dynamic raw);
+
+  @protected
+  List<List<ButtonDto>> dco_decode_list_list_button_dto(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_i_32_loose(dynamic raw);
@@ -212,6 +248,9 @@ abstract class TelegramRustLibApiImplPlatform
   AdMediaDto? dco_decode_opt_box_autoadd_ad_media_dto(dynamic raw);
 
   @protected
+  BotMessageDto? dco_decode_opt_box_autoadd_bot_message_dto(dynamic raw);
+
+  @protected
   ChatIdDto? dco_decode_opt_box_autoadd_chat_id_dto(dynamic raw);
 
   @protected
@@ -225,6 +264,9 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  InlinePageDto? dco_decode_opt_box_autoadd_inline_page_dto(dynamic raw);
 
   @protected
   PasswordStepDto? dco_decode_opt_box_autoadd_password_step_dto(dynamic raw);
@@ -257,6 +299,11 @@ abstract class TelegramRustLibApiImplPlatform
   (int, String) dco_decode_record_i_32_string(dynamic raw);
 
   @protected
+  (List<BotMessageDto>, bool) dco_decode_record_list_bot_message_dto_bool(
+    dynamic raw,
+  );
+
+  @protected
   ReportOptionDto dco_decode_report_option_dto(dynamic raw);
 
   @protected
@@ -264,6 +311,9 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   ReportStepDto dco_decode_report_step_dto(dynamic raw);
+
+  @protected
+  SentDto dco_decode_sent_dto(dynamic raw);
 
   @protected
   SignInStepDto dco_decode_sign_in_step_dto(dynamic raw);
@@ -348,7 +398,18 @@ abstract class TelegramRustLibApiImplPlatform
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  BotDto sse_decode_bot_dto(SseDeserializer deserializer);
+
+  @protected
+  BotMessageDto sse_decode_bot_message_dto(SseDeserializer deserializer);
+
+  @protected
   AdMediaDto sse_decode_box_autoadd_ad_media_dto(SseDeserializer deserializer);
+
+  @protected
+  BotMessageDto sse_decode_box_autoadd_bot_message_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ChatIdDto sse_decode_box_autoadd_chat_id_dto(SseDeserializer deserializer);
@@ -371,6 +432,11 @@ abstract class TelegramRustLibApiImplPlatform
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  InlinePageDto sse_decode_box_autoadd_inline_page_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MarkDto sse_decode_box_autoadd_mark_dto(SseDeserializer deserializer);
 
   @protected
@@ -391,6 +457,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   UserDto sse_decode_box_autoadd_user_dto(SseDeserializer deserializer);
+
+  @protected
+  ButtonDto sse_decode_button_dto(SseDeserializer deserializer);
+
+  @protected
+  ButtonKindDto sse_decode_button_kind_dto(SseDeserializer deserializer);
 
   @protected
   ChangesDto sse_decode_changes_dto(SseDeserializer deserializer);
@@ -444,6 +516,20 @@ abstract class TelegramRustLibApiImplPlatform
   IdPageDto sse_decode_id_page_dto(SseDeserializer deserializer);
 
   @protected
+  InlinePageDto sse_decode_inline_page_dto(SseDeserializer deserializer);
+
+  @protected
+  InlineResultDto sse_decode_inline_result_dto(SseDeserializer deserializer);
+
+  @protected
+  List<BotMessageDto> sse_decode_list_bot_message_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ButtonDto> sse_decode_list_button_dto(SseDeserializer deserializer);
+
+  @protected
   List<ChatDto> sse_decode_list_chat_dto(SseDeserializer deserializer);
 
   @protected
@@ -451,6 +537,16 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   List<FileDto> sse_decode_list_file_dto(SseDeserializer deserializer);
+
+  @protected
+  List<InlineResultDto> sse_decode_list_inline_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<List<ButtonDto>> sse_decode_list_list_button_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<int> sse_decode_list_prim_i_32_loose(SseDeserializer deserializer);
@@ -507,6 +603,11 @@ abstract class TelegramRustLibApiImplPlatform
   );
 
   @protected
+  BotMessageDto? sse_decode_opt_box_autoadd_bot_message_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChatIdDto? sse_decode_opt_box_autoadd_chat_id_dto(
     SseDeserializer deserializer,
   );
@@ -524,6 +625,11 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  InlinePageDto? sse_decode_opt_box_autoadd_inline_page_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PasswordStepDto? sse_decode_opt_box_autoadd_password_step_dto(
@@ -564,6 +670,11 @@ abstract class TelegramRustLibApiImplPlatform
   (int, String) sse_decode_record_i_32_string(SseDeserializer deserializer);
 
   @protected
+  (List<BotMessageDto>, bool) sse_decode_record_list_bot_message_dto_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReportOptionDto sse_decode_report_option_dto(SseDeserializer deserializer);
 
   @protected
@@ -571,6 +682,9 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   ReportStepDto sse_decode_report_step_dto(SseDeserializer deserializer);
+
+  @protected
+  SentDto sse_decode_sent_dto(SseDeserializer deserializer);
 
   @protected
   SignInStepDto sse_decode_sign_in_step_dto(SseDeserializer deserializer);
@@ -666,8 +780,20 @@ abstract class TelegramRustLibApiImplPlatform
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bot_dto(BotDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bot_message_dto(BotMessageDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_ad_media_dto(
     AdMediaDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bot_message_dto(
+    BotMessageDto self,
     SseSerializer serializer,
   );
 
@@ -702,6 +828,12 @@ abstract class TelegramRustLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_inline_page_dto(
+    InlinePageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_mark_dto(MarkDto self, SseSerializer serializer);
 
   @protected
@@ -727,6 +859,12 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   void sse_encode_box_autoadd_user_dto(UserDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_button_dto(ButtonDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_button_kind_dto(ButtonKindDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_changes_dto(ChangesDto self, SseSerializer serializer);
@@ -783,6 +921,27 @@ abstract class TelegramRustLibApiImplPlatform
   void sse_encode_id_page_dto(IdPageDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_inline_page_dto(InlinePageDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_inline_result_dto(
+    InlineResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bot_message_dto(
+    List<BotMessageDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_button_dto(
+    List<ButtonDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_chat_dto(List<ChatDto> self, SseSerializer serializer);
 
   @protected
@@ -793,6 +952,18 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   void sse_encode_list_file_dto(List<FileDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_inline_result_dto(
+    List<InlineResultDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_list_button_dto(
+    List<List<ButtonDto>> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_i_32_loose(
@@ -870,6 +1041,12 @@ abstract class TelegramRustLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bot_message_dto(
+    BotMessageDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_chat_id_dto(
     ChatIdDto? self,
     SseSerializer serializer,
@@ -893,6 +1070,12 @@ abstract class TelegramRustLibApiImplPlatform
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_inline_page_dto(
+    InlinePageDto? self,
     SseSerializer serializer,
   );
 
@@ -954,6 +1137,12 @@ abstract class TelegramRustLibApiImplPlatform
   );
 
   @protected
+  void sse_encode_record_list_bot_message_dto_bool(
+    (List<BotMessageDto>, bool) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_report_option_dto(
     ReportOptionDto self,
     SseSerializer serializer,
@@ -967,6 +1156,9 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   void sse_encode_report_step_dto(ReportStepDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sent_dto(SentDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_sign_in_step_dto(

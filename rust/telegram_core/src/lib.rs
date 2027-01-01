@@ -1,4 +1,4 @@
-//! Read-only Telegram access. No FFI.
+//! Telegram access: reading, and an account talking to a bot. No FFI.
 
 pub mod account;
 pub mod bot;

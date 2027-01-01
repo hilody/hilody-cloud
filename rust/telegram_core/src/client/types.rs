@@ -37,7 +37,12 @@ hidden!(
     TgChatPage,
     TgSponsored,
     TgWriter,
-    TgWriters
+    TgWriters,
+    TgBot,
+    TgBotMessage,
+    TgButton,
+    TgInlineResult,
+    TgInlinePage
 );
 
 #[derive(Clone, PartialEq, Eq)]
@@ -280,4 +285,79 @@ pub enum TgReportStep {
         options: Vec<TgReportOption>,
     },
     Done(TgReportOutcome),
+}
+
+/// A user Telegram says is a bot. Only `find_bot` and `open_bot` make one.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgBot {
+    pub id: i64,
+    pub(super) access_hash: i64,
+    pub name: String,
+    pub username: Option<String>,
+}
+
+impl TgBot {
+    /// What `open_bot` takes on a later connection. A secret of the account.
+    pub fn access_hash(&self) -> i64 {
+        self.access_hash
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgBotMessage {
+    pub id: i32,
+    /// Sent by the bot, not by the account.
+    pub from_bot: bool,
+    pub text: String,
+    /// Unix time, as `edit_date`.
+    pub date: i32,
+    pub edit_date: Option<i32>,
+    pub file: Option<TgFile>,
+    /// Row by row.
+    pub buttons: Vec<Vec<TgButton>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TgButtonKind {
+    Callback,
+    Url,
+    Buy,
+    Phone,
+    WebApp,
+    SwitchInline,
+    Other,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgButton {
+    pub text: String,
+    pub kind: TgButtonKind,
+    /// What `press` sends; of a callback button only.
+    pub data: Option<Vec<u8>>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgInlineResult {
+    pub id: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// What choosing it would send.
+    pub text: Option<String>,
+    /// The link of its picture.
+    pub photo: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgInlinePage {
+    pub results: Vec<TgInlineResult>,
+    /// The `offset` of the next page; `None` on the last one.
+    pub next: Option<String>,
+}
+
+/// The message a text became.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TgSent {
+    pub message: i32,
+    /// Unix time.
+    pub date: i32,
 }

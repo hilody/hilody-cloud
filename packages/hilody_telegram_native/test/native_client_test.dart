@@ -105,6 +105,7 @@ void main() {
       (AdMediaKindDto.values, TgAdMediaKind.values),
       (ReportOutcomeDto.values, TgReportOutcome.values),
       (FilterDto.values, TgFilter.values),
+      (ButtonKindDto.values, TgButtonKind.values),
     ]) {
       expect(names(dto), names(own));
     }
@@ -364,6 +365,110 @@ void main() {
     );
     final done = await client.reportSponsored(ad, [2]) as TgReportDone;
     expect(done.outcome, TgReportOutcome.adsHidden);
+  });
+
+  test('each call about a bot crosses both ways', () async {
+    const kept = BotDto(
+      id: _big,
+      accessHash: -_big,
+      name: _text,
+      username: 'x_bot',
+    );
+    bridge.answers[#findBot] = () => Future.value(kept);
+    final bot = await client.findBot('x_bot');
+    expect(
+      (bot.id, bot.accessHash, bot.name, bot.username),
+      (_big, -_big, _text, 'x_bot'),
+    );
+    expect(bot.toString(), isNot(contains('$_big')));
+    bridge.answers[#openBot] = () => Future.value(kept);
+    expect((await client.openBot(_big, -_big)).accessHash, -_big);
+    expect(bridge.args[#openBot], {#id: _big, #accessHash: -_big});
+
+    final handle = _handle();
+    final dto = BotMessageDto(
+      id: 7,
+      fromBot: true,
+      text: _text,
+      date: 1000,
+      editDate: 2000,
+      file: _fileDto(handle),
+      buttons: [
+        [
+          ButtonDto(
+            text: _text,
+            kind: ButtonKindDto.callback,
+            data: Uint8List.fromList([9]),
+          ),
+          const ButtonDto(text: 'open', kind: ButtonKindDto.webApp),
+        ],
+      ],
+    );
+    bridge.answers[#botMessages] = () => Future.value(([dto], true));
+    final read = await client.botMessages(bot, after: 7);
+    expect(read.cut, isTrue);
+    final message = read.messages.single;
+    expect(bridge.args[#botMessages], {#bot: _big, #after: 7});
+    expect((message.id, message.fromBot, message.text), (7, true, _text));
+    expect(message.date.millisecondsSinceEpoch, 1000000);
+    expect(message.editDate!.millisecondsSinceEpoch, 2000000);
+    final row = message.buttons.single;
+    expect(
+      [for (final b in row) (b.text, b.kind)],
+      [(_text, TgButtonKind.callback), ('open', TgButtonKind.webApp)],
+    );
+    expect(row.first.data, [9]);
+    expect(row.last.data, isNull);
+    expect(message.toString(), isNot(contains(_text)));
+    expect(bot.toString(), isNot(contains(_text)));
+
+    // Its file can be read.
+    bridge.answers[#readPart] = () => Future.value(Uint8List(1));
+    await client.part(message.file!, 0, 1024);
+    expect(bridge.args[#readPart]![#handle], same(handle));
+
+    bridge.answers[#botMessage] = () => Future<BotMessageDto?>.value();
+    expect(await client.botMessage(bot, 8), isNull);
+    expect(bridge.args[#botMessage], {#bot: _big, #id: 8});
+
+    bridge.answers[#askInline] = () => Future<InlinePageDto?>.value(
+      const InlinePageDto(
+        results: [
+          InlineResultDto(
+            id: '1',
+            title: 't',
+            description: 'd',
+            text: 's',
+            photo: 'p',
+          ),
+        ],
+        next: '20',
+      ),
+    );
+    final page = (await client.askInline(bot, 'q', offset: 'o'))!;
+    expect(bridge.args[#askInline], {#bot: _big, #text: 'q', #offset: 'o'});
+    final found = page.results.single;
+    expect(
+      (found.id, found.title, found.description, found.text, found.photo),
+      ('1', 't', 'd', 's', 'p'),
+    );
+    expect(page.next, '20');
+    bridge.answers[#askInline] = () => Future<InlinePageDto?>.value();
+    expect(await client.askInline(bot, 'q'), isNull);
+
+    bridge.answers[#sendText] = () =>
+        Future.value(const SentDto(message: 41, date: 1000));
+    final sent = await client.sendText(bot, _text);
+    expect((sent.message, sent.date.millisecondsSinceEpoch), (41, 1000000));
+    expect(bridge.args[#sendText], {#bot: _big, #text: _text});
+
+    bridge.answers[#press] = () => Future<String?>.value('Wait');
+    expect(await client.press(bot, 7, [9]), 'Wait');
+    expect(bridge.args[#press], {
+      #bot: _big,
+      #message: 7,
+      #data: [9],
+    });
   });
 
   test('hashes remembered before the library loads reach it', () async {

@@ -31,7 +31,7 @@ unwrap_used = "deny"
 
 [profile.release]
 strip = true
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 # A panic inside the network library must only break its connection.
 panic = "unwind"

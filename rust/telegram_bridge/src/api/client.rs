@@ -373,6 +373,94 @@ impl BridgeClient {
         .map_err(FailureDto::from)
     }
 
+    pub async fn find_bot(&self, username: String) -> Result<BotDto, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move { client.find_bot(&username).await.map(Into::into) })
+            .await
+            .map_err(FailureDto::from)
+    }
+
+    pub async fn open_bot(&self, id: i64, access_hash: i64) -> Result<BotDto, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move { client.open_bot(id, access_hash).await.map(Into::into) })
+            .await
+            .map_err(FailureDto::from)
+    }
+
+    /// `bot`, here and below, is the id of one `find_bot` or `open_bot`
+    /// returned.
+    /// True: cut short of `after`.
+    pub async fn bot_messages(
+        &self,
+        bot: i64,
+        after: i32,
+    ) -> Result<(Vec<BotMessageDto>, bool), FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move {
+            let bot = client.bot(bot)?;
+            let (messages, cut) = client.bot_messages(&bot, after).await?;
+            Ok((all(messages), cut))
+        })
+        .await
+        .map_err(FailureDto::from)
+    }
+
+    pub async fn bot_message(
+        &self,
+        bot: i64,
+        id: i32,
+    ) -> Result<Option<BotMessageDto>, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move {
+            let bot = client.bot(bot)?;
+            let found = client.bot_message(&bot, id).await?;
+            Ok(found.map(BotMessageDto::from))
+        })
+        .await
+        .map_err(FailureDto::from)
+    }
+
+    pub async fn ask_inline(
+        &self,
+        bot: i64,
+        text: String,
+        offset: String,
+    ) -> Result<Option<InlinePageDto>, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move {
+            let bot = client.bot(bot)?;
+            let page = client.ask_inline(&bot, &text, &offset).await?;
+            Ok(page.map(InlinePageDto::from))
+        })
+        .await
+        .map_err(FailureDto::from)
+    }
+
+    pub async fn send_text(&self, bot: i64, text: String) -> Result<SentDto, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move {
+            let bot = client.bot(bot)?;
+            Ok(client.send_text(&bot, &text).await?.into())
+        })
+        .await
+        .map_err(FailureDto::from)
+    }
+
+    pub async fn press(
+        &self,
+        bot: i64,
+        message: i32,
+        data: Vec<u8>,
+    ) -> Result<Option<String>, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move {
+            let bot = client.bot(bot)?;
+            client.press(&bot, message, &data).await
+        })
+        .await
+        .map_err(FailureDto::from)
+    }
+
     pub async fn close(&self) -> Result<(), FailureDto> {
         let (client, slot) = (Arc::clone(&self.client), Arc::clone(&self.sink));
         guard(async move {

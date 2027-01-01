@@ -202,7 +202,8 @@ impl Client {
         }
         Ok(match chat.kind {
             ChatKind::User => {
-                // The only private chat an account reads is its own.
+                // The only private chat read by this way is the account's own; the
+                // chat with a bot has its own, in `bot_chat`.
                 if account && locked(&self.me).is_some_and(|me| me != chat.id) {
                     return Err(Failure::of(FailureKind::NotFound));
                 }

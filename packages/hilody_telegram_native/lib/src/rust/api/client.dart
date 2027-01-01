@@ -17,6 +17,25 @@ String bridgeVersion() =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BridgeClient>>
 abstract class BridgeClient implements RustOpaqueInterface {
+  Future<InlinePageDto?> askInline({
+    required PlatformInt64 bot,
+    required String text,
+    required String offset,
+  });
+
+  Future<BotMessageDto?> botMessage({
+    required PlatformInt64 bot,
+    required int id,
+  });
+
+  /// `bot`, here and below, is the id of one `find_bot` or `open_bot`
+  /// returned.
+  /// True: cut short of `after`.
+  Future<(List<BotMessageDto>, bool)> botMessages({
+    required PlatformInt64 bot,
+    required int after,
+  });
+
   Future<bool> cancelSignIn();
 
   /// The whole session, each time it changes. Ends once the client is closed,
@@ -50,6 +69,8 @@ abstract class BridgeClient implements RustOpaqueInterface {
     required int message,
   });
 
+  Future<BotDto> findBot({required String username});
+
   Future<void> logOut();
 
   Future<MarkDto> mark({ChatIdDto? channel});
@@ -72,6 +93,17 @@ abstract class BridgeClient implements RustOpaqueInterface {
 
   Future<void> open({Uint8List? login});
 
+  Future<BotDto> openBot({
+    required PlatformInt64 id,
+    required PlatformInt64 accessHash,
+  });
+
+  Future<String?> press({
+    required PlatformInt64 bot,
+    required int message,
+    required List<int> data,
+  });
+
   Future<SignInStepDto> qrNext();
 
   Future<Uint8List> readPart({
@@ -90,6 +122,8 @@ abstract class BridgeClient implements RustOpaqueInterface {
   Future<SignInStepDto> resendCode();
 
   Future<SignInStepDto> sendCode({required String phone});
+
+  Future<SentDto> sendText({required PlatformInt64 bot, required String text});
 
   Future<SignInStepDto> signInBot({required String token});
 
