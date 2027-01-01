@@ -5,6 +5,7 @@
 
 mod account;
 mod bot;
+mod bot_chat;
 mod convert;
 mod failure;
 mod media;
@@ -33,7 +34,7 @@ use crate::Env;
 use crate::chats::Api;
 use account::Listed;
 pub use failure::{Failure, FailureKind};
-use types::{ChatId, ChatKind, TgUser};
+use types::{ChatId, ChatKind, TgBot, TgUser};
 
 /// Takes the whole stored session each time it changes. It is called inside the
 /// request that changed it, so it must not block.
@@ -80,6 +81,8 @@ pub struct Client {
     palette: OnceCell<sponsored::Palette>,
     /// What the newest chat listings have returned, by their number.
     listed: Mutex<BTreeMap<u64, Listed>>,
+    /// The bots `find_bot` has confirmed on this connection.
+    bots: Mutex<HashMap<i64, TgBot>>,
     /// The account's own id, once known: its Saved Messages.
     me: Mutex<Option<i64>>,
 }
@@ -117,6 +120,7 @@ impl Client {
             rules: OnceCell::new(),
             palette: OnceCell::new(),
             listed: Mutex::default(),
+            bots: Mutex::default(),
             me: Mutex::default(),
         }
     }
