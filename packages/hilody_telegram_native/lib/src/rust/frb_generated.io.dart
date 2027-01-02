@@ -313,6 +313,9 @@ abstract class TelegramRustLibApiImplPlatform
   ReportStepDto dco_decode_report_step_dto(dynamic raw);
 
   @protected
+  SearchPageDto dco_decode_search_page_dto(dynamic raw);
+
+  @protected
   SentDto dco_decode_sent_dto(dynamic raw);
 
   @protected
@@ -682,6 +685,9 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   ReportStepDto sse_decode_report_step_dto(SseDeserializer deserializer);
+
+  @protected
+  SearchPageDto sse_decode_search_page_dto(SseDeserializer deserializer);
 
   @protected
   SentDto sse_decode_sent_dto(SseDeserializer deserializer);
@@ -1156,6 +1162,9 @@ abstract class TelegramRustLibApiImplPlatform
 
   @protected
   void sse_encode_report_step_dto(ReportStepDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_search_page_dto(SearchPageDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_sent_dto(SentDto self, SseSerializer serializer);

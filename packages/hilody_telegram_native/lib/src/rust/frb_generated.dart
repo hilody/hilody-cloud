@@ -74,7 +74,7 @@ class TelegramRustLib
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1625479193;
+  int get rustContentHash => 186574106;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -149,6 +149,7 @@ abstract class TelegramRustLibApi extends BaseApi {
     required FilterDto filter,
     int? before,
     required int limit,
+    required String query,
   });
 
   Future<List<FileDto>> crateApiClientBridgeClientFilesBefore({
@@ -229,6 +230,14 @@ abstract class TelegramRustLibApi extends BaseApi {
 
   Future<SignInStepDto> crateApiClientBridgeClientResendCode({
     required BridgeClient that,
+  });
+
+  Future<SearchPageDto> crateApiClientBridgeClientSearchFiles({
+    required BridgeClient that,
+    required String query,
+    required FilterDto filter,
+    String? token,
+    required int limit,
   });
 
   Future<SignInStepDto> crateApiClientBridgeClientSendCode({
@@ -739,6 +748,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     required FilterDto filter,
     int? before,
     required int limit,
+    required String query,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -752,6 +762,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           sse_encode_filter_dto(filter, serializer);
           sse_encode_opt_box_autoadd_i_32(before, serializer);
           sse_encode_i_32(limit, serializer);
+          sse_encode_String(query, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -764,7 +775,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           decodeErrorData: sse_decode_failure_dto,
         ),
         constMeta: kCrateApiClientBridgeClientFilesConstMeta,
-        argValues: [that, chat, filter, before, limit],
+        argValues: [that, chat, filter, before, limit, query],
         apiImpl: this,
       ),
     );
@@ -773,7 +784,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   TaskConstMeta get kCrateApiClientBridgeClientFilesConstMeta =>
       const TaskConstMeta(
         debugName: "BridgeClient_files",
-        argNames: ["that", "chat", "filter", "before", "limit"],
+        argNames: ["that", "chat", "filter", "before", "limit", "query"],
       );
 
   @override
@@ -1374,6 +1385,50 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
+  Future<SearchPageDto> crateApiClientBridgeClientSearchFiles({
+    required BridgeClient that,
+    required String query,
+    required FilterDto filter,
+    String? token,
+    required int limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(query, serializer);
+          sse_encode_filter_dto(filter, serializer);
+          sse_encode_opt_String(token, serializer);
+          sse_encode_i_32(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 29,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_search_page_dto,
+          decodeErrorData: sse_decode_failure_dto,
+        ),
+        constMeta: kCrateApiClientBridgeClientSearchFilesConstMeta,
+        argValues: [that, query, filter, token, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientBridgeClientSearchFilesConstMeta =>
+      const TaskConstMeta(
+        debugName: "BridgeClient_search_files",
+        argNames: ["that", "query", "filter", "token", "limit"],
+      );
+
+  @override
   Future<SignInStepDto> crateApiClientBridgeClientSendCode({
     required BridgeClient that,
     required String phone,
@@ -1390,7 +1445,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1430,7 +1485,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1468,7 +1523,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1506,7 +1561,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1548,7 +1603,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1586,7 +1641,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1626,7 +1681,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1664,7 +1719,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1702,7 +1757,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1740,7 +1795,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1780,7 +1835,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1807,7 +1862,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1832,7 +1887,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 42,
             port: port_,
           );
         },
@@ -2599,6 +2654,19 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       done: dco_decode_opt_box_autoadd_report_outcome_dto(arr[0]),
       title: dco_decode_String(arr[1]),
       options: dco_decode_list_report_option_dto(arr[2]),
+    );
+  }
+
+  @protected
+  SearchPageDto dco_decode_search_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SearchPageDto(
+      files: dco_decode_list_file_dto(arr[0]),
+      chats: dco_decode_list_chat_dto(arr[1]),
+      next: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -3719,6 +3787,15 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  SearchPageDto sse_decode_search_page_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_files = sse_decode_list_file_dto(deserializer);
+    var var_chats = sse_decode_list_chat_dto(deserializer);
+    var var_next = sse_decode_opt_String(deserializer);
+    return SearchPageDto(files: var_files, chats: var_chats, next: var_next);
+  }
+
+  @protected
   SentDto sse_decode_sent_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_message = sse_decode_i_32(deserializer);
@@ -4792,6 +4869,17 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   }
 
   @protected
+  void sse_encode_search_page_dto(
+    SearchPageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_file_dto(self.files, serializer);
+    sse_encode_list_chat_dto(self.chats, serializer);
+    sse_encode_opt_String(self.next, serializer);
+  }
+
+  @protected
   void sse_encode_sent_dto(SentDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.message, serializer);
@@ -5016,12 +5104,14 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
     required FilterDto filter,
     int? before,
     required int limit,
+    required String query,
   }) => TelegramRustLib.instance.api.crateApiClientBridgeClientFiles(
     that: this,
     chat: chat,
     filter: filter,
     before: before,
     limit: limit,
+    query: query,
   );
 
   Future<List<FileDto>> filesBefore({
@@ -5116,6 +5206,19 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
 
   Future<SignInStepDto> resendCode() => TelegramRustLib.instance.api
       .crateApiClientBridgeClientResendCode(that: this);
+
+  Future<SearchPageDto> searchFiles({
+    required String query,
+    required FilterDto filter,
+    String? token,
+    required int limit,
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientSearchFiles(
+    that: this,
+    query: query,
+    filter: filter,
+    token: token,
+    limit: limit,
+  );
 
   Future<SignInStepDto> sendCode({required String phone}) => TelegramRustLib
       .instance

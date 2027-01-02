@@ -45,6 +45,7 @@ const ACCOUNT: &[u32] = &[
     f::messages::GetDialogs::CONSTRUCTOR_ID,
     f::messages::GetPeerDialogs::CONSTRUCTOR_ID,
     f::messages::Search::CONSTRUCTOR_ID,
+    f::messages::SearchGlobal::CONSTRUCTOR_ID,
     f::messages::GetMessages::CONSTRUCTOR_ID,
     f::channels::GetMessages::CONSTRUCTOR_ID,
     f::messages::GetSponsoredMessages::CONSTRUCTOR_ID,

@@ -122,10 +122,25 @@ abstract interface class TelegramClient {
   Future<Map<TgChatId, int>> marks(List<TgChatId> chats);
 
   /// One `messages.search`, newest first, of the messages older than [before].
+  /// [query]: only those Telegram finds by this text; empty takes all.
   Future<TgFilterPage> files(
     TgChatId chat,
     TgFilter filter, {
     int? before,
+    int limit = 100,
+    String query = '',
+  });
+
+  /// One `messages.searchGlobal`, of an account only: the files of every chat
+  /// that Telegram finds by [query], at most 100 messages a call. Private chats,
+  /// bots included, are among them: [TgChat.id] tells the kind, and Saved
+  /// Messages is the one with the id of [me]. A chat Telegram forbids on this
+  /// platform is left out. [token] is [TgSearchPage.next] of the page before.
+  /// A blank [query] fails and sends nothing.
+  Future<TgSearchPage> searchFiles(
+    String query,
+    TgFilter filter, {
+    String? token,
     int limit = 100,
   });
 
@@ -320,6 +335,17 @@ final class TgChat {
 
 final class TgChatPage {
   const TgChatPage(this.chats, {this.next});
+  final List<TgChat> chats;
+
+  /// Null on the last page.
+  final String? next;
+}
+
+final class TgSearchPage {
+  const TgSearchPage(this.files, this.chats, {this.next});
+  final List<TgFile> files;
+
+  /// The chat of every file.
   final List<TgChat> chats;
 
   /// Null on the last page.

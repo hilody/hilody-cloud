@@ -350,12 +350,14 @@ final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
     TgFilter filter, {
     int? before,
     int limit = 100,
+    String query = '',
   }) => _run((bridge) async {
     final page = await bridge.files(
       chat: chatIdDto(chat),
       filter: filterDto(filter),
       before: before,
       limit: limit,
+      query: query,
     );
     return TgFilterPage(
       ids: page.ids,
@@ -364,6 +366,24 @@ final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
       inexact: page.inexact,
       empty: page.empty,
     );
+  });
+
+  @override
+  Future<TgSearchPage> searchFiles(
+    String query,
+    TgFilter filter, {
+    String? token,
+    int limit = 100,
+  }) => _run((bridge) async {
+    final page = await bridge.searchFiles(
+      query: query,
+      filter: filterDto(filter),
+      token: token,
+      limit: limit,
+    );
+    return TgSearchPage(_files(page.files), [
+      for (final chat in page.chats) chatFrom(chat),
+    ], next: page.next);
   });
 
   @override

@@ -47,6 +47,7 @@ fn table() -> Vec<(&'static str, u32, bool, bool)> {
         f::messages::GetDialogs,
         f::messages::GetPeerDialogs,
         f::messages::Search,
+        f::messages::SearchGlobal,
         f::messages::GetSponsoredMessages,
         f::help::GetPeerColors,
         f::messages::GetHistory,

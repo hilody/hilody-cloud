@@ -35,6 +35,7 @@ hidden!(
     Handle,
     SignInStep,
     TgChatPage,
+    TgSearchPage,
     TgSponsored,
     TgWriter,
     TgWriters,
@@ -106,6 +107,15 @@ pub struct TgChat {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct TgChatPage {
+    pub chats: Vec<TgChat>,
+    /// `None` on the last page.
+    pub next: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TgSearchPage {
+    pub files: Vec<TgFile>,
+    /// The chat of every file, private chats included.
     pub chats: Vec<TgChat>,
     /// `None` on the last page.
     pub next: Option<String>,

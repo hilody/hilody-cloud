@@ -25,6 +25,9 @@ The library uses the Telegram API, through
 or as a user account. **An account
 sign-in opens the whole account**; the bot is the narrower choice.
 
+It finds files by text, in one chat or in every chat of the account, private chats
+included. Both searches only read.
+
 ### What the library may call
 
 [`rust/telegram_core/src/methods.rs`](rust/telegram_core/src/methods.rs) lists every

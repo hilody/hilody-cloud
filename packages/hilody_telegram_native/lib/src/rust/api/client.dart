@@ -62,6 +62,7 @@ abstract class BridgeClient implements RustOpaqueInterface {
     required FilterDto filter,
     int? before,
     required int limit,
+    required String query,
   });
 
   Future<List<FileDto>> filesBefore({
@@ -120,6 +121,13 @@ abstract class BridgeClient implements RustOpaqueInterface {
   });
 
   Future<SignInStepDto> resendCode();
+
+  Future<SearchPageDto> searchFiles({
+    required String query,
+    required FilterDto filter,
+    String? token,
+    required int limit,
+  });
 
   Future<SignInStepDto> sendCode({required String phone});
 

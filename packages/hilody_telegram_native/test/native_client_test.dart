@@ -322,6 +322,54 @@ void main() {
     );
   });
 
+  test('a search by text crosses both ways, its files readable', () async {
+    bridge.answers[#files] = () => Future.value(
+      FilterPageDto(
+        ids: Int32List(0),
+        files: const [],
+        count: 0,
+        inexact: false,
+        empty: false,
+      ),
+    );
+    await client.files(_chat, TgFilter.music);
+    expect(bridge.args[#files]![#query], '');
+    await client.files(_chat, TgFilter.music, query: _text);
+    expect(bridge.args[#files]![#query], _text);
+
+    bridge.answers[#searchFiles] = () => Future.value(
+      SearchPageDto(
+        files: [_fileDto(_handle())],
+        chats: const [
+          ChatDto(
+            id: ChatIdDto(kind: ChatKindDto.user, id: 5),
+            title: _text,
+            forum: false,
+            accessHash: _small,
+            supergroup: false,
+          ),
+        ],
+        next: 'more',
+      ),
+    );
+    final page = await client.searchFiles(
+      _text,
+      TgFilter.document,
+      token: 'before',
+      limit: 7,
+    );
+    expect(bridge.args[#searchFiles], {
+      #query: _text,
+      #filter: FilterDto.document,
+      #token: 'before',
+      #limit: 7,
+    });
+    expect(page.chats.single.id, (kind: TgChatKind.user, id: 5));
+    expect(page.next, 'more');
+    bridge.answers[#readPart] = () => Future.value(Uint8List(1));
+    expect(await client.part(page.files.single, 0, 1), [0]);
+  });
+
   test('chats, marks and a report cross both ways', () async {
     bridge.answers[#chats] = () => Future.value(
       const ChatPageDto(

@@ -473,6 +473,22 @@ impl From<core::TgFile> for FileDto {
     }
 }
 
+pub struct SearchPageDto {
+    pub files: Vec<FileDto>,
+    pub chats: Vec<ChatDto>,
+    pub next: Option<String>,
+}
+
+impl From<core::TgSearchPage> for SearchPageDto {
+    fn from(value: core::TgSearchPage) -> Self {
+        Self {
+            files: all(value.files),
+            chats: all(value.chats),
+            next: value.next,
+        }
+    }
+}
+
 pub struct FilterPageDto {
     pub ids: Vec<i32>,
     pub files: Vec<FileDto>,

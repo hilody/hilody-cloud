@@ -303,11 +303,30 @@ impl BridgeClient {
         filter: FilterDto,
         before: Option<i32>,
         limit: i32,
+        query: String,
     ) -> Result<FilterPageDto, FailureDto> {
         let client = Arc::clone(&self.client);
         guard(async move {
             let page = client
-                .files(chat.into(), filter.into(), before, limit)
+                .files(chat.into(), filter.into(), before, limit, &query)
+                .await?;
+            Ok(page.into())
+        })
+        .await
+        .map_err(FailureDto::from)
+    }
+
+    pub async fn search_files(
+        &self,
+        query: String,
+        filter: FilterDto,
+        token: Option<String>,
+        limit: i32,
+    ) -> Result<SearchPageDto, FailureDto> {
+        let client = Arc::clone(&self.client);
+        guard(async move {
+            let page = client
+                .search_files(&query, filter.into(), token.as_deref(), limit)
                 .await?;
             Ok(page.into())
         })
