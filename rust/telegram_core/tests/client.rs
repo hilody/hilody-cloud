@@ -1979,6 +1979,44 @@ async fn a_search_of_every_chat_tells_of_each_and_goes_on_from_the_last() {
         .files(id(ChatKind::Channel, 2), TgFilter::Music, None, 100, "")
         .await;
     assert_eq!(kind(shut), Some(FailureKind::NotFound));
+
+    // Once forbidden, a chat stays out also when a result does not say so.
+    let messages = vec![song(3, channel_peer(2)).into()];
+    let chats = vec![channel(2, true).into()];
+    server.on(EVERY, slice(None, messages, chats, Vec::new()));
+    let again = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert_eq!((again.files.len(), again.chats.len()), (0, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_page_that_ends_in_a_chat_of_no_known_hash_is_kept() {
+    let server = Server::new();
+    let mut min = channel(3, true);
+    min.min = true;
+    let messages = vec![
+        song(9, channel_peer(1)).into(),
+        song(5, channel_peer(3)).into(),
+    ];
+    let chats = vec![channel(1, true).into(), min.into()];
+    server.on(EVERY, slice(Some(777), messages, chats, Vec::new()));
+    server.on(EVERY, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let page = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert_eq!(page.files.len(), 2);
+    client
+        .search_all("song", TgFilter::Music, page.next.as_deref(), 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        server.sent(EVERY),
+        asked("song", 777, named_channel(3, 0), 5)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

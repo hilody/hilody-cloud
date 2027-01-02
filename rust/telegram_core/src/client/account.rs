@@ -99,14 +99,11 @@ fn named(peer: &tl::enums::InputPeer) -> Option<(u8, i64, i64)> {
 }
 
 /// Where the next page of a search of every chat starts.
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 struct Found {
-    /// Which search, and which page of it.
-    listing: u64,
-    page: u32,
     rate: i32,
     id: i32,
-    /// Its kind, id and access hash.
+    /// Its kind, id and access hash, 0 when not known.
     peer: (u8, i64, i64),
 }
 
@@ -594,7 +591,7 @@ impl Client {
                     if id.kind != ChatKind::User {
                         let mut skipped = Skipped::default();
                         let found = place(&m.peer_id, &chats, 0, &mut skipped);
-                        // A `min` channel is one we are in.
+                        // A `min` channel does not say that we are in it: taken as so.
                         if !found.map_or(skipped.min > 0, |found| !found.migrated) {
                             return None;
                         }
@@ -629,24 +626,13 @@ impl Client {
                     .hash(chat)
                     .map(|hash| (crate::chats::key(peer).0, chat.id, hash))
                     .or_else(|| offset_peer(peer, &chats, &users).as_ref().and_then(named))
-                    .ok_or(TgError::Protocol)?;
+                    .unwrap_or((crate::chats::key(peer).0, chat.id, 0));
                 let rate = rate.unwrap_or(date);
-                let (listing, page) = match &cursor {
-                    Some(c) => (c.listing, c.page),
-                    None => (self.new_listing(), 0),
-                };
-                // An offset given before would go round for ever.
-                let offset = (-1, rate, id, peer.0, peer.1);
-                if self.seen(listing, |l| earlier(&mut l.offsets, offset, page)) {
+                let next = Found { rate, id, peer };
+                // The same page would be asked for again and again.
+                if cursor.as_ref() == Some(&next) {
                     return Err(TgError::Protocol.into());
                 }
-                let next = Found {
-                    listing,
-                    page: page + 1,
-                    rate,
-                    id,
-                    peer,
-                };
                 Some(serde_json::to_string(&next).map_err(|_| TgError::Protocol)?)
             };
             Ok(TgSearchPage {

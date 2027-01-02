@@ -335,7 +335,8 @@ final class TgChat {
   /// Of [TgChatKind.channel]: a group, not a broadcast channel.
   final bool supergroup;
 
-  /// What an account opens a channel or supergroup with.
+  /// What an account opens a channel, a supergroup or a private chat with. 0:
+  /// not known, [TelegramClient.chats] tells it.
   final int accessHash;
 
   /// What Telegram says of a chat it forbids on this platform, else null.

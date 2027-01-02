@@ -626,7 +626,7 @@ async fn finding_a_bot_opens_no_other_way_into_its_chat_or_anyone_s() {
         };
         assert_eq!(
             kind(client.files_before(chat, 10).await),
-            Some(FailureKind::NotFound)
+            Some(FailureKind::ChatUnknown)
         );
     }
     assert_eq!(server.count(HISTORY), 0);
