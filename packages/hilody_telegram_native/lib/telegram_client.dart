@@ -100,16 +100,20 @@ abstract interface class TelegramClient {
   /// The titles of the forum topics the server still knows.
   Future<Map<int, String>> topicTitles(TgChatId chat, List<int> topics);
 
-  // Reading as an account. A channel or supergroup is asked with the access
-  // hash the client learnt from [chats] or [remember]; without it the call fails
-  // as `chatUnknown`. A chat Telegram forbids on this platform fails as
+  // Reading as an account. A channel, a supergroup or a private chat is asked
+  // with the access hash the client learnt from [chats], a search or
+  // [remember]; without it the call fails as `chatUnknown`. Saved Messages needs
+  // none. A chat Telegram forbids on this platform fails as
   // `notFound`, and its messages and files are marked `restricted` with the
   // reasons the account ignores left out.
 
-  /// One page of the chats of the account. Private chats may be among them.
+  /// One page of the chats of the account. Private chats with people and bots are
+  /// among them: the caller picks what it shows, by [TgChat.id]. Saved Messages
+  /// is not.
   Future<TgChatPage> chats({String? token});
 
-  /// The access hashes kept from an earlier connection.
+  /// The access hashes kept from an earlier connection, of people too. One opens
+  /// a chat for reading, never for a message to a person.
   void remember(Map<TgChatId, int> hashes);
 
   /// A number that moves when a chat changes, for at most 100 chats: one
@@ -122,11 +126,13 @@ abstract interface class TelegramClient {
   Future<Map<TgChatId, int>> marks(List<TgChatId> chats);
 
   /// One `messages.search`, newest first, of the messages older than [before].
+  /// [query]: only those Telegram finds by this text; empty takes all.
   Future<TgFilterPage> files(
     TgChatId chat,
     TgFilter filter, {
     int? before,
     int limit = 100,
+    String query = '',
   });
 
   /// The documents among the newest 100 messages of [chat] up to [message].
@@ -153,6 +159,24 @@ abstract interface class TelegramClient {
   /// `closed`. No call follows. When it throws, the key may still be in use:
   /// call it again.
   Future<void> close();
+}
+
+/// Searching every chat, beside [TelegramClient]. Of an account only.
+abstract interface class TelegramSearch {
+  /// One `messages.searchGlobal`: the files of every chat that Telegram finds by
+  /// [query], at most 100 messages a call. Private chats, bots included, are
+  /// among them: [TgChat.id] tells the kind, and Saved Messages is the one with
+  /// the id of [TelegramClient.me]. A chat Telegram forbids on this platform is
+  /// left out, as is a group the account left or that moved on, and the direct
+  /// messages of a channel. The hashes of the chats are remembered. [token] is
+  /// [TgSearchPage.next] of the page before. A blank [query] fails and sends
+  /// nothing.
+  Future<TgSearchPage> searchAll(
+    String query,
+    TgFilter filter, {
+    String? token,
+    int limit = 100,
+  });
 }
 
 /// An account talking to one bot, beside [TelegramClient]: that of a bot
@@ -311,7 +335,8 @@ final class TgChat {
   /// Of [TgChatKind.channel]: a group, not a broadcast channel.
   final bool supergroup;
 
-  /// What an account opens a channel or supergroup with.
+  /// What an account opens a channel, a supergroup or a private chat with. 0:
+  /// not known, [TelegramClient.chats] tells it.
   final int accessHash;
 
   /// What Telegram says of a chat it forbids on this platform, else null.
@@ -321,6 +346,21 @@ final class TgChat {
 final class TgChatPage {
   const TgChatPage(this.chats, {this.next});
   final List<TgChat> chats;
+
+  /// Null on the last page.
+  final String? next;
+}
+
+final class TgSearchPage {
+  const TgSearchPage(this.files, this.chats, {this.oldest, this.next});
+  final List<TgFile> files;
+
+  /// The chat of every file.
+  final List<TgChat> chats;
+
+  /// When the oldest message of the page was sent, one that gave no file too.
+  /// Null on an empty page.
+  final DateTime? oldest;
 
   /// Null on the last page.
   final String? next;

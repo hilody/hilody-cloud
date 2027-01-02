@@ -322,6 +322,56 @@ void main() {
     );
   });
 
+  test('a search by text crosses both ways, its files readable', () async {
+    bridge.answers[#files] = () => Future.value(
+      FilterPageDto(
+        ids: Int32List(0),
+        files: const [],
+        count: 0,
+        inexact: false,
+        empty: false,
+      ),
+    );
+    await client.files(_chat, TgFilter.music);
+    expect(bridge.args[#files]![#query], '');
+    await client.files(_chat, TgFilter.music, query: _text);
+    expect(bridge.args[#files]![#query], _text);
+
+    bridge.answers[#searchAll] = () => Future.value(
+      SearchPageDto(
+        files: [_fileDto(_handle())],
+        chats: const [
+          ChatDto(
+            id: ChatIdDto(kind: ChatKindDto.user, id: 5),
+            title: _text,
+            forum: false,
+            accessHash: _small,
+            supergroup: false,
+          ),
+        ],
+        oldest: 1000,
+        next: 'more',
+      ),
+    );
+    final page = await client.searchAll(
+      _text,
+      TgFilter.document,
+      token: 'before',
+      limit: 7,
+    );
+    expect(bridge.args[#searchAll], {
+      #query: _text,
+      #filter: FilterDto.document,
+      #token: 'before',
+      #limit: 7,
+    });
+    expect(page.chats.single.id, (kind: TgChatKind.user, id: 5));
+    expect(page.next, 'more');
+    expect(page.oldest, DateTime.utc(1970, 1, 1, 0, 16, 40));
+    bridge.answers[#readPart] = () => Future.value(Uint8List(1));
+    expect(await client.part(page.files.single, 0, 1), [0]);
+  });
+
   test('chats, marks and a report cross both ways', () async {
     bridge.answers[#chats] = () => Future.value(
       const ChatPageDto(

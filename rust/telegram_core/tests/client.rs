@@ -35,6 +35,7 @@ const SIGN: u32 = f::auth::SignIn::CONSTRUCTOR_ID;
 const DIALOGS: u32 = f::messages::GetDialogs::CONSTRUCTOR_ID;
 const PEERS: u32 = f::messages::GetPeerDialogs::CONSTRUCTOR_ID;
 const SEARCH: u32 = f::messages::Search::CONSTRUCTOR_ID;
+const EVERY: u32 = f::messages::SearchGlobal::CONSTRUCTOR_ID;
 const HISTORY: u32 = f::messages::GetHistory::CONSTRUCTOR_ID;
 const MESSAGES: u32 = f::messages::GetMessages::CONSTRUCTOR_ID;
 const IN_CHANNEL: u32 = f::channels::GetMessages::CONSTRUCTOR_ID;
@@ -489,6 +490,7 @@ fn peer_dialogs(dialogs: Vec<tl::enums::Dialog>, chats: Vec<tl::enums::Chat>) ->
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn marks_are_one_request_of_pts_and_newest_messages() {
     let server = Server::new();
+    server.on(USERS, me(5));
     server.on(
         PEERS,
         peer_dialogs(
@@ -565,7 +567,7 @@ async fn a_page_holds_every_id_and_must_move_down() {
     let (client, _) = opened(&server, Kind::Account).await;
     let chat = known(&client, 1);
     let page = client
-        .files(chat, TgFilter::Music, None, 100)
+        .files(chat, TgFilter::Music, None, 100, "")
         .await
         .unwrap();
     assert_eq!((page.ids.clone(), page.files.len()), (vec![9, 8], 1));
@@ -575,13 +577,14 @@ async fn a_page_holds_every_id_and_must_move_down() {
         (file.chat, file.message, file.date, file.topic),
         (chat, 9, Some(1000), 1)
     );
-    let stuck = client.files(chat, TgFilter::Music, Some(9), 100).await;
+    let stuck = client.files(chat, TgFilter::Music, Some(9), 100, "").await;
     assert_eq!(kind(stuck), Some(FailureKind::Protocol));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_files_before_a_message_are_one_read_of_the_history() {
     let server = Server::new();
+    server.on(USERS, me(5));
     let messages = vec![song(7, user_peer(5)).into(), song(4, user_peer(5)).into()];
     server.on(HISTORY, answer(messages, Vec::new()));
     let (client, _) = opened(&server, Kind::Account).await;
@@ -700,9 +703,12 @@ async fn the_chat_list_keeps_what_can_be_opened_and_its_hashes() {
     let last = client.chats(page.next.as_deref()).await.unwrap();
     assert_eq!((last.chats.len(), last.next), (0, None));
     let chat = id(ChatKind::Channel, 8);
-    assert!(client.files(chat, TgFilter::Music, None, 100).await.is_ok());
+    assert!(client
+        .files(chat, TgFilter::Music, None, 100, "")
+        .await
+        .is_ok());
     let unlisted = client
-        .files(id(ChatKind::Channel, 2), TgFilter::Music, None, 100)
+        .files(id(ChatKind::Channel, 2), TgFilter::Music, None, 100, "")
         .await;
     assert_eq!(kind(unlisted), Some(FailureKind::ChatUnknown));
     assert_eq!(server.count(SEARCH), 1);
@@ -730,7 +736,7 @@ async fn a_forbidden_chat_is_not_found_and_a_forbidden_message_is_marked() {
     server.on(HISTORY, answer(messages, vec![channel(2, true).into()]));
     let (client, _) = opened(&server, Kind::Account).await;
     let shut = known(&client, 1);
-    let page = client.files(shut, TgFilter::Music, None, 100).await;
+    let page = client.files(shut, TgFilter::Music, None, 100, "").await;
     assert_eq!(kind(page), Some(FailureKind::NotFound));
     // Known forbidden from now on: nothing more is asked about it.
     assert_eq!(
@@ -807,7 +813,7 @@ async fn a_group_the_list_shows_as_forbidden_is_gone_until_it_is_listed_again() 
     for gone in [three, four, two] {
         let marks = client.marks(&[gone]).await;
         assert_eq!(kind(marks), Some(FailureKind::NotFound));
-        let files = client.files(gone, TgFilter::Music, None, 100).await;
+        let files = client.files(gone, TgFilter::Music, None, 100, "").await;
         assert_eq!(kind(files), Some(FailureKind::NotFound));
         let before = client.files_before(gone, 4).await;
         assert_eq!(kind(before), Some(FailureKind::NotFound));
@@ -822,7 +828,7 @@ async fn a_group_the_list_shows_as_forbidden_is_gone_until_it_is_listed_again() 
     assert_eq!(ids(&page), [3, 4, 2, 9]);
     for back in [three, four] {
         assert!(client.marks(&[back]).await.is_ok());
-        let files = client.files(back, TgFilter::Music, None, 100).await;
+        let files = client.files(back, TgFilter::Music, None, 100, "").await;
         assert!(files.is_ok());
     }
     let marks = client.marks(&[two]).await;
@@ -1478,10 +1484,10 @@ async fn only_an_unreadable_answer_about_a_chat_is_blamed_on_it() {
     // Of the chat asked about.
     let marks = client.marks(&[chat]).await;
     assert_eq!(kind(marks), Some(FailureKind::Protocol));
-    let files = client.files(chat, TgFilter::Music, None, 100).await;
+    let files = client.files(chat, TgFilter::Music, None, 100, "").await;
     assert_eq!(kind(files), Some(FailureKind::Protocol));
     // Of what applies to every chat, met while reading this one.
-    let files = client.files(chat, TgFilter::Music, None, 100).await;
+    let files = client.files(chat, TgFilter::Music, None, 100, "").await;
     assert_eq!(kind(files), Some(FailureKind::Network));
     assert_eq!(server.count(APP_CONFIG), 1);
 }
@@ -1833,4 +1839,473 @@ async fn an_account_and_a_private_chat_ask_for_no_hash() {
     let owner = id(ChatKind::User, 5);
     assert!(client.file(owner, 2).await.unwrap().is_none());
     assert_eq!(server.count(CHANNELS), 0);
+}
+
+fn asked(q: &str, offset_rate: i32, offset_peer: tl::enums::InputPeer, offset_id: i32) -> Vec<u8> {
+    f::messages::SearchGlobal {
+        broadcasts_only: false,
+        groups_only: false,
+        users_only: false,
+        folder_id: None,
+        community: None,
+        q: q.into(),
+        filter: tl::enums::MessagesFilter::InputMessagesFilterMusic,
+        min_date: 0,
+        max_date: 0,
+        offset_rate,
+        offset_peer,
+        offset_id,
+        limit: 100,
+    }
+    .to_bytes()
+}
+
+fn slice(
+    next_rate: Option<i32>,
+    messages: Vec<tl::enums::Message>,
+    chats: Vec<tl::enums::Chat>,
+    users: Vec<tl::enums::User>,
+) -> Option<Vec<u8>> {
+    Some(bytes(tl::enums::messages::Messages::Slice(
+        tl::types::messages::MessagesSlice {
+            inexact: false,
+            count: 50,
+            next_rate,
+            offset_id_offset: None,
+            search_flood: None,
+            messages,
+            topics: Vec::new(),
+            chats,
+            users,
+        },
+    )))
+}
+
+fn named_channel(channel_id: i64, access_hash: i64) -> tl::enums::InputPeer {
+    tl::types::InputPeerChannel {
+        channel_id,
+        access_hash,
+    }
+    .into()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_search_of_every_chat_tells_of_each_and_goes_on_from_the_last() {
+    let server = Server::new();
+    let mut shut = channel(2, true);
+    shut.restriction_reason = restricted("all", "terms");
+    let mut min = channel(3, true);
+    min.min = true;
+    min.access_hash = Some(999);
+    let messages = vec![
+        song(9, user_peer(5)).into(),
+        song(8, channel_peer(2)).into(),
+        song(7, group_peer(4)).into(),
+        song(6, channel_peer(1)).into(),
+        song(5, channel_peer(3)).into(),
+    ];
+    let chats = vec![
+        channel(1, true).into(),
+        shut.into(),
+        min.into(),
+        group(4).into(),
+    ];
+    server.on(APP_CONFIG, ignored("sensitive"));
+    server.on(
+        EVERY,
+        slice(Some(777), messages, chats, vec![user(5).into()]),
+    );
+    // No rate: the date of the last message stands for it.
+    let last = vec![song(4, user_peer(5)).into()];
+    server.on(EVERY, slice(None, last, Vec::new(), vec![user(5).into()]));
+    server.on(EVERY, answer(Vec::new(), Vec::new()));
+    // After the end: the forbidden chat, with no word of it.
+    let messages = vec![song(3, channel_peer(2)).into()];
+    let chats = vec![channel(2, true).into()];
+    server.on(EVERY, slice(None, messages, chats, Vec::new()));
+    server.on(SEARCH, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let three = known(&client, 3);
+
+    let page = client
+        .search_all("song", TgFilter::Music, None, 500)
+        .await
+        .unwrap();
+    assert_eq!(
+        server.sent(EVERY),
+        asked("song", 0, tl::enums::InputPeer::Empty, 0)
+    );
+    let files: Vec<i32> = page.files.iter().map(|f| f.message).collect();
+    assert_eq!(files, [9, 7, 6, 5]);
+    let told: Vec<(ChatKind, i64, i64)> = page
+        .chats
+        .iter()
+        .map(|c| (c.id.kind, c.id.id, c.access_hash))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (ChatKind::User, 5, 50),
+            (ChatKind::Group, 4, 0),
+            (ChatKind::Channel, 1, 10),
+            (ChatKind::Channel, 3, 30),
+        ]
+    );
+
+    let second = client
+        .search_all("song", TgFilter::Music, page.next.as_deref(), 100)
+        .await
+        .unwrap();
+    // The `min` channel is named by the hash kept from before, not its own.
+    assert_eq!(
+        server.sent(EVERY),
+        asked("song", 777, named_channel(3, 30), 5)
+    );
+    let end = client
+        .search_all("song", TgFilter::Music, second.next.as_deref(), 100)
+        .await
+        .unwrap();
+    let private = tl::types::InputPeerUser {
+        user_id: 5,
+        access_hash: 50,
+    };
+    assert_eq!(server.sent(EVERY), asked("song", 1000, private.into(), 4));
+    assert_eq!((end.files.len(), end.next), (0, None));
+
+    // A channel of the results opens at once; the forbidden one does not.
+    for chat in [id(ChatKind::Channel, 1), three] {
+        assert!(client
+            .files(chat, TgFilter::Music, None, 100, "")
+            .await
+            .is_ok());
+    }
+    let shut = client
+        .files(id(ChatKind::Channel, 2), TgFilter::Music, None, 100, "")
+        .await;
+    assert_eq!(kind(shut), Some(FailureKind::NotFound));
+
+    // Once forbidden, a chat stays out also when a result does not say so.
+    let again = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert!(again.oldest.is_some());
+    assert_eq!((again.files.len(), again.chats.len()), (0, 0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_page_that_ends_in_a_chat_of_no_known_hash_is_kept() {
+    let server = Server::new();
+    let mut min = channel(3, true);
+    min.min = true;
+    let messages = vec![
+        song(9, channel_peer(1)).into(),
+        song(5, channel_peer(3)).into(),
+    ];
+    let chats = vec![channel(1, true).into(), min.into()];
+    server.on(EVERY, slice(Some(777), messages, chats, Vec::new()));
+    server.on(EVERY, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let page = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert_eq!(page.files.len(), 2);
+    client
+        .search_all("song", TgFilter::Music, page.next.as_deref(), 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        server.sent(EVERY),
+        asked("song", 777, named_channel(3, 0), 5)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_search_that_does_not_move_or_says_nothing_is_refused() {
+    let server = Server::new();
+    server.on(
+        EVERY,
+        slice(
+            Some(777),
+            vec![song(6, channel_peer(1)).into()],
+            vec![channel(1, true).into()],
+            Vec::new(),
+        ),
+    );
+    server.on(SEARCH, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    for (query, token) in [("", None), ("  ", None), ("song", Some("junk"))] {
+        let refused = client.search_all(query, TgFilter::Music, token, 100).await;
+        assert!(refused.is_err(), "{query:?}");
+    }
+    assert_eq!(server.count(EVERY), 0);
+
+    let page = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    let stuck = client
+        .search_all("song", TgFilter::Music, page.next.as_deref(), 100)
+        .await;
+    // No chat is to blame, as with the chat list.
+    assert_eq!(kind(stuck), Some(FailureKind::Network));
+
+    // The text of a search in one chat goes as given.
+    let chat = known(&client, 1);
+    for query in ["", "song"] {
+        client
+            .files(chat, TgFilter::Music, None, 100, query)
+            .await
+            .unwrap();
+        let expected = f::messages::Search {
+            peer: named_channel(1, 10),
+            q: query.into(),
+            from_id: None,
+            saved_peer_id: None,
+            saved_reaction: None,
+            top_msg_id: None,
+            filter: tl::enums::MessagesFilter::InputMessagesFilterMusic,
+            min_date: 0,
+            max_date: 0,
+            offset_id: 0,
+            add_offset: 0,
+            limit: 100,
+            max_id: 0,
+            min_id: 0,
+            hash: 0,
+        };
+        assert_eq!(server.sent(SEARCH), expected.to_bytes());
+    }
+
+    let (bot, _) = opened(&server, Kind::Bot).await;
+    let refused = bot.search_all("song", TgFilter::Music, None, 100).await;
+    assert!(refused.is_err());
+    assert_eq!(server.count(EVERY), 2);
+}
+
+fn private(user_id: i64, access_hash: i64) -> Vec<u8> {
+    let peer: tl::enums::InputPeer = tl::types::InputPeerUser {
+        user_id,
+        access_hash,
+    }
+    .into();
+    peer.to_bytes()
+}
+
+/// Whether the newest request of `method` named `peer`.
+fn named_in(server: &Server, method: u32, peer: &[u8]) -> bool {
+    server.sent(method).windows(peer.len()).any(|w| w == peer)
+}
+
+fn own(n: i64) -> tl::types::User {
+    let mut me = user(n);
+    me.is_self = true;
+    me
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_chat_list_tells_of_private_chats_that_can_be_opened() {
+    let server = Server::new();
+    let mut partial = user(7);
+    partial.min = true;
+    let mut shut = user(8);
+    shut.restriction_reason = restricted("all", "terms");
+    server.on(APP_CONFIG, ignored("sensitive"));
+    server.on(
+        DIALOGS,
+        Some(bytes(tl::enums::messages::Dialogs::Dialogs(
+            tl::types::messages::Dialogs {
+                dialogs: [5, 6, 7, 8].map(|n| dialog(user_peer(n), 1, None)).into(),
+                messages: Vec::new(),
+                chats: Vec::new(),
+                users: vec![own(5).into(), user(6).into(), partial.into(), shut.into()],
+            },
+        ))),
+    );
+    server.on(SEARCH, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let page = client.chats(None).await.unwrap();
+    // Neither Saved Messages nor a person without a hash that opens them.
+    let told: Vec<(ChatKind, i64, i64)> = page
+        .chats
+        .iter()
+        .map(|c| (c.id.kind, c.id.id, c.access_hash))
+        .collect();
+    assert_eq!(told, [(ChatKind::User, 6, 60), (ChatKind::User, 8, 80)]);
+    assert!(page.chats[1].restriction.is_some());
+
+    let friend = id(ChatKind::User, 6);
+    client
+        .files(friend, TgFilter::Music, None, 100, "")
+        .await
+        .unwrap();
+    assert!(named_in(&server, SEARCH, &private(6, 60)));
+    let refused = client
+        .files(id(ChatKind::User, 8), TgFilter::Music, None, 100, "")
+        .await;
+    assert_eq!(kind(refused), Some(FailureKind::NotFound));
+    assert_eq!((server.count(SEARCH), server.count(USERS)), (1, 0));
+}
+
+/// On a later connection only the hash is kept: the answer itself tells that a
+/// bot is forbidden here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_private_chat_with_a_forbidden_user_is_not_found() {
+    let server = Server::new();
+    let mut shut = user(8);
+    shut.restriction_reason = restricted("all", "terms");
+    server.on(APP_CONFIG, ignored("sensitive"));
+    server.on(
+        SEARCH,
+        slice(None, Vec::new(), Vec::new(), vec![shut.into()]),
+    );
+    let (client, _) = opened(&server, Kind::Account).await;
+    let chat = id(ChatKind::User, 8);
+    client.remember([(chat, 80)]);
+    let refused = client.files(chat, TgFilter::Music, None, 100, "").await;
+    assert_eq!(kind(refused), Some(FailureKind::NotFound));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_private_chat_without_a_hash_is_unknown_and_never_saved_messages() {
+    let server = Server::new();
+    server.on(USERS, me(5));
+    server.on(SEARCH, answer(Vec::new(), Vec::new()));
+    server.on(MESSAGES, answer(vec![empty(2)], Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let (saved, friend) = (id(ChatKind::User, 5), id(ChatKind::User, 6));
+    let unknown = FailureKind::ChatUnknown;
+    let found = client.files(friend, TgFilter::Music, None, 100, "").await;
+    assert_eq!(kind(found), Some(unknown));
+    assert_eq!(kind(client.files_before(friend, 2).await), Some(unknown));
+    assert_eq!(kind(client.marks(&[friend]).await), Some(unknown));
+    assert_eq!(kind(client.file(friend, 2).await), Some(unknown));
+    assert_eq!(
+        (
+            server.count(SEARCH),
+            server.count(HISTORY),
+            server.count(PEERS)
+        ),
+        (0, 0, 0)
+    );
+
+    // Saved Messages needs no hash, and who we are is asked once.
+    client
+        .files(saved, TgFilter::Music, None, 100, "")
+        .await
+        .unwrap();
+    assert_eq!(server.count(USERS), 1);
+
+    // A part whose file reference ran out asks for the message again.
+    client.remember([(friend, 60)]);
+    assert!(client.file(friend, 2).await.unwrap().is_none());
+    // Zero is no hash: it hides none.
+    client.remember([(friend, 0)]);
+    client
+        .files(friend, TgFilter::Music, None, 100, "")
+        .await
+        .unwrap();
+    assert!(named_in(&server, SEARCH, &private(6, 60)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_hash_of_a_partial_user_does_not_replace_a_good_one() {
+    let server = Server::new();
+    let mut partial = user(6);
+    partial.min = true;
+    partial.access_hash = Some(999);
+    server.on(
+        EVERY,
+        slice(
+            Some(777),
+            vec![song(9, user_peer(6)).into()],
+            Vec::new(),
+            vec![partial.into()],
+        ),
+    );
+    server.on(SEARCH, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let friend = id(ChatKind::User, 6);
+    client.remember([(friend, 60)]);
+    let page = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert_eq!(page.chats[0].access_hash, 60);
+    client
+        .files(friend, TgFilter::Music, None, 100, "")
+        .await
+        .unwrap();
+    assert!(named_in(&server, SEARCH, &private(6, 60)));
+    // The next page starts after that chat, named by the good hash.
+    client
+        .search_all("song", TgFilter::Music, page.next.as_deref(), 100)
+        .await
+        .ok();
+    assert!(named_in(&server, EVERY, &private(6, 60)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_search_leaves_out_chats_we_are_not_in_and_dates_its_oldest_message() {
+    let server = Server::new();
+    let mut left = group(2);
+    left.left = true;
+    let mut moved = group(3);
+    moved.migrated_to = Some(
+        tl::types::InputChannel {
+            channel_id: 30,
+            access_hash: 300,
+        }
+        .into(),
+    );
+    let mut direct = channel(4, false);
+    direct.monoforum = true;
+    let mut gone = channel(5, true);
+    gone.left = true;
+    // No file, and the oldest of the page.
+    let words = message(1, group_peer(2), 400);
+    let messages = vec![
+        song(9, group_peer(2)).into(),
+        song(8, group_peer(3)).into(),
+        song(7, channel_peer(4)).into(),
+        song(6, channel_peer(5)).into(),
+        message(5, channel_peer(1), 500).into(),
+        words.into(),
+    ];
+    let chats = vec![
+        left.into(),
+        moved.into(),
+        direct.into(),
+        gone.into(),
+        channel(1, true).into(),
+    ];
+    server.on(EVERY, slice(Some(1), messages, chats, Vec::new()));
+    server.on(EVERY, answer(Vec::new(), Vec::new()));
+    let (client, _) = opened(&server, Kind::Account).await;
+    let page = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert_eq!(page.files.len(), 0);
+    assert_eq!(page.chats.iter().map(|c| c.id.id).collect::<Vec<_>>(), [1]);
+    assert_eq!(page.oldest, Some(400));
+    let empty = client
+        .search_all("song", TgFilter::Music, None, 100)
+        .await
+        .unwrap();
+    assert_eq!(empty.oldest, None);
+}
+
+/// A remembered hash of a person is for reading: the way to message a bot still
+/// takes only one Telegram says is a bot.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_hash_of_a_person_opens_no_way_to_message_them() {
+    let server = Server::new();
+    server.on(USERS, Some(bytes(vec![tl::enums::User::User(user(6))])));
+    let (client, _) = opened(&server, Kind::Account).await;
+    client.remember([(id(ChatKind::User, 6), 60)]);
+    let refused = client.open_bot(6, 60).await;
+    assert_eq!(kind(refused), Some(FailureKind::NotFound));
+    assert_eq!(server.count(f::messages::SendMessage::CONSTRUCTOR_ID), 0);
 }

@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `all`, `file_of`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 class AdMediaDto {
   final AdMediaKindDto kind;
@@ -657,6 +657,34 @@ class ReportStepDto {
           done == other.done &&
           title == other.title &&
           options == other.options;
+}
+
+class SearchPageDto {
+  final List<FileDto> files;
+  final List<ChatDto> chats;
+  final int? oldest;
+  final String? next;
+
+  const SearchPageDto({
+    required this.files,
+    required this.chats,
+    this.oldest,
+    this.next,
+  });
+
+  @override
+  int get hashCode =>
+      files.hashCode ^ chats.hashCode ^ oldest.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchPageDto &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          chats == other.chats &&
+          oldest == other.oldest &&
+          next == other.next;
 }
 
 class SentDto {

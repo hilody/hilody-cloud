@@ -1,4 +1,4 @@
-//! The chats an account can read music from: Saved Messages, channels and
+//! The chats [`list`] gives to read music from: Saved Messages, channels and
 //! groups. Never a private chat or a bot.
 
 use std::collections::HashSet;

@@ -3,11 +3,13 @@ import 'dart:typed_data';
 import '../../hilody_source_api.dart';
 
 /// Test double implementing both browse capabilities for capability checks.
-final class FakeCloudBrowse implements FolderCloudBrowse, LibraryCloudBrowse {
+final class FakeCloudBrowse
+    implements FolderCloudBrowse, FolderScopedSearch, LibraryCloudBrowse {
   FakeCloudBrowse({
     this.supportsServerSearch = false,
     this.onLevel,
     this.onFolderSearch,
+    this.onSearchInFolder,
     this.onNewest,
     this.onAlbums,
     this.onArtists,
@@ -34,6 +36,13 @@ final class FakeCloudBrowse implements FolderCloudBrowse, LibraryCloudBrowse {
     CancelToken cancel,
   )?
   onFolderSearch;
+  final Future<Result<FolderBrowsePage, SourceError>> Function(
+    String folderId,
+    String query,
+    String? pageToken,
+    CancelToken cancel,
+  )?
+  onSearchInFolder;
   final Future<Result<BrowsePage<CloudAlbumCard>, SourceError>> Function(
     String? pageToken,
     CancelToken cancel,
@@ -101,6 +110,16 @@ final class FakeCloudBrowse implements FolderCloudBrowse, LibraryCloudBrowse {
       (supportsServerSearch
           ? Future.value(const Ok(FolderBrowsePage(folders: [], files: [])))
           : throw UnsupportedError('Server search not supported'));
+
+  @override
+  Future<Result<FolderBrowsePage, SourceError>> searchInFolder(
+    String folderId,
+    String query, {
+    String? pageToken,
+    required CancelToken cancel,
+  }) =>
+      onSearchInFolder?.call(folderId, query, pageToken, cancel) ??
+      Future.value(const Ok(FolderBrowsePage(folders: [], files: [])));
 
   @override
   Future<Result<BrowsePage<CloudAlbumCard>, SourceError>> newest({

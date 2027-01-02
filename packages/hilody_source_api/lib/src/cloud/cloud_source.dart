@@ -86,6 +86,7 @@ final class CloudSourceTraits {
     required this.refreshesSongs,
     required this.loginInKeyring,
     required this.songsDirectlyInFolder,
+    this.searchesOpenFolder = false,
   });
   final CloudBrowseView browseView;
 
@@ -116,6 +117,10 @@ final class CloudSourceTraits {
   /// app never shows. Such a source leaves `CloudSongItem.relPath` empty, and
   /// names a folder with `displayPath`. Only with [scansIntoLibrary].
   final bool songsDirectlyInFolder;
+
+  /// The open folder can be searched on the server: [CloudSource.browse] is then
+  /// a `FolderScopedSearch`.
+  final bool searchesOpenFolder;
 }
 
 /// Optional: a provider that holds a connection. Called once per open.

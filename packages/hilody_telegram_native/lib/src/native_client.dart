@@ -40,7 +40,8 @@ Future<String> telegramNativeVersion() async {
 
 /// One connection to the real Telegram servers. Every failure of the library or
 /// of the bindings is a `network` one: it blames no chat.
-final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
+final class NativeTelegramClient
+    implements TelegramClient, TelegramSearch, TelegramBotChats {
   NativeTelegramClient({required int apiId, required String apiHash})
     : this.over(() async {
         await _load();
@@ -350,12 +351,14 @@ final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
     TgFilter filter, {
     int? before,
     int limit = 100,
+    String query = '',
   }) => _run((bridge) async {
     final page = await bridge.files(
       chat: chatIdDto(chat),
       filter: filterDto(filter),
       before: before,
       limit: limit,
+      query: query,
     );
     return TgFilterPage(
       ids: page.ids,
@@ -363,6 +366,28 @@ final class NativeTelegramClient implements TelegramClient, TelegramBotChats {
       count: page.count,
       inexact: page.inexact,
       empty: page.empty,
+    );
+  });
+
+  @override
+  Future<TgSearchPage> searchAll(
+    String query,
+    TgFilter filter, {
+    String? token,
+    int limit = 100,
+  }) => _run((bridge) async {
+    final page = await bridge.searchAll(
+      query: query,
+      filter: filterDto(filter),
+      token: token,
+      limit: limit,
+    );
+    final oldest = page.oldest;
+    return TgSearchPage(
+      _files(page.files),
+      [for (final chat in page.chats) chatFrom(chat)],
+      oldest: oldest == null ? null : timeOf(oldest),
+      next: page.next,
     );
   });
 

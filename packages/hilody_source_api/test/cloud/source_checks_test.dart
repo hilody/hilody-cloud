@@ -13,6 +13,7 @@ enum _Fault {
   directWithoutScan,
   sameObject,
   wrongBrowse,
+  searchTrait,
   browsesAnything,
   scanTrait,
   refreshTrait,
@@ -86,6 +87,7 @@ class _Source implements CloudSource {
     refreshesSongs: fault == _Fault.refreshTrait,
     loginInKeyring: true,
     songsDirectlyInFolder: true,
+    searchesOpenFolder: fault == _Fault.searchTrait,
   );
 
   @override
@@ -398,6 +400,7 @@ void main() {
     (_Fault.directWithoutScan, 'songsDirectlyInFolder needs'),
     (_Fault.sameObject, 'a new object on every call'),
     (_Fault.wrongBrowse, 'does not match browseView folder'),
+    (_Fault.searchTrait, 'searchesOpenFolder goes with FolderScopedSearch'),
     (_Fault.browsesAnything, 'a provider of another source'),
     (_Fault.scanTrait, 'goes with RemoteScanProvider'),
     (_Fault.refreshTrait, 'goes with SongRefreshProvider'),
