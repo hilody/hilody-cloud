@@ -2151,8 +2151,8 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   ChatDto dco_decode_chat_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ChatDto(
       id: dco_decode_chat_id_dto(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -2160,6 +2160,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       accessHash: dco_decode_i_64(arr[3]),
       restriction: dco_decode_opt_String(arr[4]),
       supergroup: dco_decode_bool(arr[5]),
+      bot: dco_decode_bool(arr[6]),
     );
   }
 
@@ -3096,6 +3097,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     var var_accessHash = sse_decode_i_64(deserializer);
     var var_restriction = sse_decode_opt_String(deserializer);
     var var_supergroup = sse_decode_bool(deserializer);
+    var var_bot = sse_decode_bool(deserializer);
     return ChatDto(
       id: var_id,
       title: var_title,
@@ -3103,6 +3105,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       accessHash: var_accessHash,
       restriction: var_restriction,
       supergroup: var_supergroup,
+      bot: var_bot,
     );
   }
 
@@ -4237,6 +4240,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     sse_encode_i_64(self.accessHash, serializer);
     sse_encode_opt_String(self.restriction, serializer);
     sse_encode_bool(self.supergroup, serializer);
+    sse_encode_bool(self.bot, serializer);
   }
 
   @protected

@@ -65,6 +65,7 @@ TgChat chatFrom(ChatDto dto) => TgChat(
   accessHash: dto.accessHash,
   restriction: dto.restriction,
   supergroup: dto.supergroup,
+  bot: dto.bot,
 );
 
 DateTime timeOf(int seconds) =>

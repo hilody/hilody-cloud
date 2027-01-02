@@ -115,6 +115,7 @@ pub fn channel(rules: &Rules, c: &tl::types::Channel) -> TgChat {
         access_hash: c.access_hash.unwrap_or(0),
         restriction: rules.restriction(&c.restriction_reason),
         supergroup: !c.broadcast,
+        bot: false,
     }
 }
 

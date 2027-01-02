@@ -170,6 +170,7 @@ impl Client {
                 access_hash: joined.channel.access_hash,
                 restriction: Rules::default().restriction(&joined.restriction),
                 supergroup: joined.group,
+                bot: false,
             })
         })
         .await
