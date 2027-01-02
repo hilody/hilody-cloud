@@ -103,6 +103,8 @@ pub struct TgChat {
     /// What Telegram says of a chat it forbids on this platform.
     pub restriction: Option<String>,
     pub supergroup: bool,
+    /// A private chat with a bot.
+    pub bot: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]

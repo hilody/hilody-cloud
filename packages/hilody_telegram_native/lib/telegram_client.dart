@@ -325,6 +325,7 @@ final class TgChat {
     this.accessHash = 0,
     this.restriction,
     this.supergroup = false,
+    this.bot = false,
   });
   final TgChatId id;
   final String title;
@@ -334,6 +335,9 @@ final class TgChat {
 
   /// Of [TgChatKind.channel]: a group, not a broadcast channel.
   final bool supergroup;
+
+  /// A private chat with a bot.
+  final bool bot;
 
   /// What an account opens a channel, a supergroup or a private chat with. 0:
   /// not known, [TelegramClient.chats] tells it.

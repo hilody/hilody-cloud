@@ -165,6 +165,7 @@ class ChatDto {
   final PlatformInt64 accessHash;
   final String? restriction;
   final bool supergroup;
+  final bool bot;
 
   const ChatDto({
     required this.id,
@@ -173,6 +174,7 @@ class ChatDto {
     required this.accessHash,
     this.restriction,
     required this.supergroup,
+    required this.bot,
   });
 
   @override
@@ -182,7 +184,8 @@ class ChatDto {
       forum.hashCode ^
       accessHash.hashCode ^
       restriction.hashCode ^
-      supergroup.hashCode;
+      supergroup.hashCode ^
+      bot.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -194,7 +197,8 @@ class ChatDto {
           forum == other.forum &&
           accessHash == other.accessHash &&
           restriction == other.restriction &&
-          supergroup == other.supergroup;
+          supergroup == other.supergroup &&
+          bot == other.bot;
 }
 
 class ChatIdDto {

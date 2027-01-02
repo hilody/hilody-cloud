@@ -662,6 +662,7 @@ impl Client {
             access_hash,
             restriction,
             supergroup: false,
+            bot: false,
         };
         match id.kind {
             ChatKind::User => users.iter().find_map(|user| match user {
@@ -669,11 +670,14 @@ impl Client {
                     if let Some(hash) = u.access_hash.filter(|_| !u.min) {
                         self.remember([(id, hash)]);
                     }
-                    Some(plain(
-                        convert::user(u.clone()).name,
-                        self.hash(id).unwrap_or(0),
-                        rules.restriction(&u.restriction_reason),
-                    ))
+                    Some(TgChat {
+                        bot: u.bot,
+                        ..plain(
+                            convert::user(u.clone()).name,
+                            self.hash(id).unwrap_or(0),
+                            rules.restriction(&u.restriction_reason),
+                        )
+                    })
                 }
                 _ => None,
             }),

@@ -347,6 +347,7 @@ void main() {
             forum: false,
             accessHash: _small,
             supergroup: false,
+            bot: true,
           ),
         ],
         oldest: 1000,
@@ -366,6 +367,7 @@ void main() {
       #limit: 7,
     });
     expect(page.chats.single.id, (kind: TgChatKind.user, id: 5));
+    expect(page.chats.single.bot, isTrue);
     expect(page.next, 'more');
     expect(page.oldest, DateTime.utc(1970, 1, 1, 0, 16, 40));
     bridge.answers[#readPart] = () => Future.value(Uint8List(1));
@@ -382,6 +384,7 @@ void main() {
             forum: true,
             accessHash: _small,
             supergroup: true,
+            bot: false,
           ),
         ],
         next: 'token',
@@ -391,7 +394,10 @@ void main() {
     expect(bridge.args[#chats], {#token: 'before'});
     final chat = page.chats.single;
     expect([chat.id, chat.title, chat.accessHash], [_chat, _text, _small]);
-    expect([chat.forum, chat.supergroup, chat.restriction], [true, true, null]);
+    expect(
+      [chat.forum, chat.supergroup, chat.bot, chat.restriction],
+      [true, true, false, null],
+    );
     expect(page.next, 'token');
 
     bridge.answers[#marks] = () => Future.value([(_chatDto, 5)]);

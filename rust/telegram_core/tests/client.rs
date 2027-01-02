@@ -1917,7 +1917,8 @@ async fn a_search_of_every_chat_tells_of_each_and_goes_on_from_the_last() {
     );
     // No rate: the date of the last message stands for it.
     let last = vec![song(4, user_peer(5)).into()];
-    server.on(EVERY, slice(None, last, Vec::new(), vec![user(5).into()]));
+    let bot = person(5, "Robot", true);
+    server.on(EVERY, slice(None, last, Vec::new(), vec![bot]));
     server.on(EVERY, answer(Vec::new(), Vec::new()));
     // After the end: the forbidden chat, with no word of it.
     let messages = vec![song(3, channel_peer(2)).into()];
@@ -1952,10 +1953,13 @@ async fn a_search_of_every_chat_tells_of_each_and_goes_on_from_the_last() {
         ]
     );
 
+    assert!(page.chats.iter().all(|c| !c.bot));
+
     let second = client
         .search_all("song", TgFilter::Music, page.next.as_deref(), 100)
         .await
         .unwrap();
+    assert!(second.chats[0].bot);
     // The `min` channel is named by the hash kept from before, not its own.
     assert_eq!(
         server.sent(EVERY),
@@ -2111,6 +2115,9 @@ async fn the_chat_list_tells_of_private_chats_that_can_be_opened() {
     partial.min = true;
     let mut shut = user(8);
     shut.restriction_reason = restricted("all", "terms");
+    shut.bot = true;
+    // Both sit on one flag: without the number the answer cannot be read.
+    shut.bot_info_version = Some(1);
     server.on(APP_CONFIG, ignored("sensitive"));
     server.on(
         DIALOGS,
@@ -2134,6 +2141,7 @@ async fn the_chat_list_tells_of_private_chats_that_can_be_opened() {
         .collect();
     assert_eq!(told, [(ChatKind::User, 6, 60), (ChatKind::User, 8, 80)]);
     assert!(page.chats[1].restriction.is_some());
+    assert_eq!([page.chats[0].bot, page.chats[1].bot], [false, true]);
 
     let friend = id(ChatKind::User, 6);
     client

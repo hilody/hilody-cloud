@@ -310,6 +310,7 @@ pub struct ChatDto {
     pub access_hash: i64,
     pub restriction: Option<String>,
     pub supergroup: bool,
+    pub bot: bool,
 }
 
 impl From<core::TgChat> for ChatDto {
@@ -321,6 +322,7 @@ impl From<core::TgChat> for ChatDto {
             access_hash: value.access_hash,
             restriction: value.restriction,
             supergroup: value.supergroup,
+            bot: value.bot,
         }
     }
 }

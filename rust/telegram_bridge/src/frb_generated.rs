@@ -2673,6 +2673,7 @@ impl SseDecode for crate::api::types::ChatDto {
         let mut var_accessHash = <i64>::sse_decode(deserializer);
         let mut var_restriction = <Option<String>>::sse_decode(deserializer);
         let mut var_supergroup = <bool>::sse_decode(deserializer);
+        let mut var_bot = <bool>::sse_decode(deserializer);
         return crate::api::types::ChatDto {
             id: var_id,
             title: var_title,
@@ -2680,6 +2681,7 @@ impl SseDecode for crate::api::types::ChatDto {
             access_hash: var_accessHash,
             restriction: var_restriction,
             supergroup: var_supergroup,
+            bot: var_bot,
         };
     }
 }
@@ -4002,6 +4004,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::ChatDto {
             self.access_hash.into_into_dart().into_dart(),
             self.restriction.into_into_dart().into_dart(),
             self.supergroup.into_into_dart().into_dart(),
+            self.bot.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4838,6 +4841,7 @@ impl SseEncode for crate::api::types::ChatDto {
         <i64>::sse_encode(self.access_hash, serializer);
         <Option<String>>::sse_encode(self.restriction, serializer);
         <bool>::sse_encode(self.supergroup, serializer);
+        <bool>::sse_encode(self.bot, serializer);
     }
 }
 
