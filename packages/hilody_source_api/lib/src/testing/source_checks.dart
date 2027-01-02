@@ -63,6 +63,9 @@ Future<void> checkSource(CloudSource source, CloudOpenRequest request) async {
     if (source.browse(_OtherProvider(), 'uid') != null) {
       broken('browse is null for a provider of another source');
     }
+    if (traits.searchesOpenFolder && browse is! FolderScopedSearch) {
+      broken('searchesOpenFolder goes with FolderScopedSearch');
+    }
     if (traits.scansIntoLibrary != (first is RemoteScanProvider)) {
       broken('scansIntoLibrary goes with RemoteScanProvider');
     }

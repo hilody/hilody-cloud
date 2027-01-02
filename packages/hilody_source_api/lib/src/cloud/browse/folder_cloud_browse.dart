@@ -23,3 +23,15 @@ abstract interface class FolderCloudBrowse {
     required CancelToken cancel,
   });
 }
+
+/// Optional, beside [FolderCloudBrowse]: a server search of one folder. Goes
+/// with `CloudSourceTraits.searchesOpenFolder`.
+abstract interface class FolderScopedSearch {
+  /// Searches the files of [folderId] on the server.
+  Future<Result<FolderBrowsePage, SourceError>> searchInFolder(
+    String folderId,
+    String query, {
+    String? pageToken,
+    required CancelToken cancel,
+  });
+}
