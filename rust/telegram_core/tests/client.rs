@@ -1919,6 +1919,10 @@ async fn a_search_of_every_chat_tells_of_each_and_goes_on_from_the_last() {
     let last = vec![song(4, user_peer(5)).into()];
     server.on(EVERY, slice(None, last, Vec::new(), vec![user(5).into()]));
     server.on(EVERY, answer(Vec::new(), Vec::new()));
+    // After the end: the forbidden chat, with no word of it.
+    let messages = vec![song(3, channel_peer(2)).into()];
+    let chats = vec![channel(2, true).into()];
+    server.on(EVERY, slice(None, messages, chats, Vec::new()));
     server.on(SEARCH, answer(Vec::new(), Vec::new()));
     let (client, _) = opened(&server, Kind::Account).await;
     let three = known(&client, 3);
@@ -1981,13 +1985,11 @@ async fn a_search_of_every_chat_tells_of_each_and_goes_on_from_the_last() {
     assert_eq!(kind(shut), Some(FailureKind::NotFound));
 
     // Once forbidden, a chat stays out also when a result does not say so.
-    let messages = vec![song(3, channel_peer(2)).into()];
-    let chats = vec![channel(2, true).into()];
-    server.on(EVERY, slice(None, messages, chats, Vec::new()));
     let again = client
         .search_all("song", TgFilter::Music, None, 100)
         .await
         .unwrap();
+    assert!(again.oldest.is_some());
     assert_eq!((again.files.len(), again.chats.len()), (0, 0));
 }
 
