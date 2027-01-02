@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 186574106;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1461938187;
 
 // Section: executor
 
@@ -1689,7 +1689,7 @@ fn wire__crate__api__client__BridgeClient_resend_code_impl(
         },
     )
 }
-fn wire__crate__api__client__BridgeClient_search_files_impl(
+fn wire__crate__api__client__BridgeClient_search_all_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1697,7 +1697,7 @@ fn wire__crate__api__client__BridgeClient_search_files_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "BridgeClient_search_files",
+            debug_name: "BridgeClient_search_all",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -1739,7 +1739,7 @@ fn wire__crate__api__client__BridgeClient_search_files_impl(
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok = crate::api::client::BridgeClient::search_files(
+                        let output_ok = crate::api::client::BridgeClient::search_all(
                             &*api_that_guard,
                             api_query,
                             api_filter,
@@ -3453,10 +3453,12 @@ impl SseDecode for crate::api::types::SearchPageDto {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_files = <Vec<crate::api::types::FileDto>>::sse_decode(deserializer);
         let mut var_chats = <Vec<crate::api::types::ChatDto>>::sse_decode(deserializer);
+        let mut var_oldest = <Option<i32>>::sse_decode(deserializer);
         let mut var_next = <Option<String>>::sse_decode(deserializer);
         return crate::api::types::SearchPageDto {
             files: var_files,
             chats: var_chats,
+            oldest: var_oldest,
             next: var_next,
         };
     }
@@ -3737,7 +3739,7 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        29 => wire__crate__api__client__BridgeClient_search_files_impl(
+        29 => wire__crate__api__client__BridgeClient_search_all_impl(
             port,
             ptr,
             rust_vec_len,
@@ -4476,6 +4478,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SearchPageDto {
         [
             self.files.into_into_dart().into_dart(),
             self.chats.into_into_dart().into_dart(),
+            self.oldest.into_into_dart().into_dart(),
             self.next.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -5478,6 +5481,7 @@ impl SseEncode for crate::api::types::SearchPageDto {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::types::FileDto>>::sse_encode(self.files, serializer);
         <Vec<crate::api::types::ChatDto>>::sse_encode(self.chats, serializer);
+        <Option<i32>>::sse_encode(self.oldest, serializer);
         <Option<String>>::sse_encode(self.next, serializer);
     }
 }

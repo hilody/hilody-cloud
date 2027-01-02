@@ -662,12 +662,19 @@ class ReportStepDto {
 class SearchPageDto {
   final List<FileDto> files;
   final List<ChatDto> chats;
+  final int? oldest;
   final String? next;
 
-  const SearchPageDto({required this.files, required this.chats, this.next});
+  const SearchPageDto({
+    required this.files,
+    required this.chats,
+    this.oldest,
+    this.next,
+  });
 
   @override
-  int get hashCode => files.hashCode ^ chats.hashCode ^ next.hashCode;
+  int get hashCode =>
+      files.hashCode ^ chats.hashCode ^ oldest.hashCode ^ next.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -676,6 +683,7 @@ class SearchPageDto {
           runtimeType == other.runtimeType &&
           files == other.files &&
           chats == other.chats &&
+          oldest == other.oldest &&
           next == other.next;
 }
 

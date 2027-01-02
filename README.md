@@ -8,7 +8,7 @@ Apps take packages from this repository and pin one commit.
 | `hilody_source_api` | Contracts of a remote source (browse, scan, sign-in, streams) and the network client they share. |
 | `hilody_subsonic` | The Subsonic / OpenSubsonic source. |
 | `hilody_webdav` | The WebDAV source. |
-| `hilody_telegram_native` | `TelegramClient` and `TelegramBotChats`, the interfaces of the Telegram connection library, and its implementation over that library, built for Android and Linux. |
+| `hilody_telegram_native` | `TelegramClient`, `TelegramSearch` and `TelegramBotChats`, the interfaces of the Telegram connection library, and its implementation over that library, built for Android and Linux. |
 | `hilody_server_ui` | The sign-in form of a server of the user's own (Subsonic, WebDAV). Flutter, outside the workspace with its own lock. |
 
 ## Telegram
@@ -25,8 +25,10 @@ The library uses the Telegram API, through
 or as a user account. **An account
 sign-in opens the whole account**; the bot is the narrower choice.
 
-It finds files by text, in one chat or in every chat of the account, private chats
-included. Both searches only read.
+An account's chat list includes its private chats with people and bots, and a
+caller that asks for one can read its files. The library finds files by text, in one
+chat or in every chat of the account, private chats included. Listing, reading and
+both searches only read; which chats are shown is for the caller.
 
 ### What the library may call
 
@@ -126,7 +128,8 @@ to the library.
    `hilody_source_api`.
 2. Implement `CloudSource` and `StorageProvider`, choose the traits, and add an
    optional interface (`RemoteScanProvider`, `SongRefreshProvider`, `SignOutProvider`,
-   `ClosableProvider`, …) when the source can do what it says.
+   `ClosableProvider`, …) when the source can do what it says. With the trait
+   `searchesOpenFolder`, what `browse` returns is also a `FolderScopedSearch`.
 3. The shape of a locator is at `scansIntoLibrary` and `songsDirectlyInFolder` in
    [`cloud_source.dart`](packages/hilody_source_api/lib/src/cloud/cloud_source.dart).
 4. Call these from the tests, from `package:hilody_source_api/testing.dart`. Each

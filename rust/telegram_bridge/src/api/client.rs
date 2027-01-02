@@ -316,7 +316,7 @@ impl BridgeClient {
         .map_err(FailureDto::from)
     }
 
-    pub async fn search_files(
+    pub async fn search_all(
         &self,
         query: String,
         filter: FilterDto,
@@ -326,7 +326,7 @@ impl BridgeClient {
         let client = Arc::clone(&self.client);
         guard(async move {
             let page = client
-                .search_files(&query, filter.into(), token.as_deref(), limit)
+                .search_all(&query, filter.into(), token.as_deref(), limit)
                 .await?;
             Ok(page.into())
         })

@@ -11,7 +11,7 @@ use super::convert::{self, Facts, Rules};
 use super::types::{
     ChatId, ChatKind, TgChanges, TgChat, TgFile, TgIdPage, TgMark, TgUser, TgWriter, TgWriters,
 };
-use super::{Client, Failure, FailureKind};
+use super::{locked, Client, Failure, FailureKind};
 use crate::bot::{self, Refused};
 use crate::error::TgError;
 use crate::links;
@@ -227,8 +227,20 @@ impl Client {
 
     /// A new connection has no hash of a channel, and only `getChannels` is
     /// known to take zero: a bot asks it before any other request naming one.
+    ///
+    /// An account asks who it is before it names a private chat without a hash:
+    /// its Saved Messages are named alike.
     pub(super) async fn meet(&self, chat: ChatId) -> Result<(), Failure> {
-        if chat.kind != ChatKind::Channel || self.is_account() || self.hash(chat).is_some() {
+        if self.is_account() {
+            if chat.kind == ChatKind::User
+                && self.hash(chat).is_none()
+                && locked(&self.me).is_none()
+            {
+                self.me().await?;
+            }
+            return Ok(());
+        }
+        if chat.kind != ChatKind::Channel || self.hash(chat).is_some() {
             return Ok(());
         }
         // shortcut: one lock for every channel, and a refusal is not kept, so

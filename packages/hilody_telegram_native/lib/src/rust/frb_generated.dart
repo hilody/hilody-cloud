@@ -74,7 +74,7 @@ class TelegramRustLib
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 186574106;
+  int get rustContentHash => 1461938187;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -232,7 +232,7 @@ abstract class TelegramRustLibApi extends BaseApi {
     required BridgeClient that,
   });
 
-  Future<SearchPageDto> crateApiClientBridgeClientSearchFiles({
+  Future<SearchPageDto> crateApiClientBridgeClientSearchAll({
     required BridgeClient that,
     required String query,
     required FilterDto filter,
@@ -1385,7 +1385,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
       );
 
   @override
-  Future<SearchPageDto> crateApiClientBridgeClientSearchFiles({
+  Future<SearchPageDto> crateApiClientBridgeClientSearchAll({
     required BridgeClient that,
     required String query,
     required FilterDto filter,
@@ -1415,16 +1415,16 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
           decodeSuccessData: sse_decode_search_page_dto,
           decodeErrorData: sse_decode_failure_dto,
         ),
-        constMeta: kCrateApiClientBridgeClientSearchFilesConstMeta,
+        constMeta: kCrateApiClientBridgeClientSearchAllConstMeta,
         argValues: [that, query, filter, token, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiClientBridgeClientSearchFilesConstMeta =>
+  TaskConstMeta get kCrateApiClientBridgeClientSearchAllConstMeta =>
       const TaskConstMeta(
-        debugName: "BridgeClient_search_files",
+        debugName: "BridgeClient_search_all",
         argNames: ["that", "query", "filter", "token", "limit"],
       );
 
@@ -2661,12 +2661,13 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
   SearchPageDto dco_decode_search_page_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return SearchPageDto(
       files: dco_decode_list_file_dto(arr[0]),
       chats: dco_decode_list_chat_dto(arr[1]),
-      next: dco_decode_opt_String(arr[2]),
+      oldest: dco_decode_opt_box_autoadd_i_32(arr[2]),
+      next: dco_decode_opt_String(arr[3]),
     );
   }
 
@@ -3791,8 +3792,14 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_files = sse_decode_list_file_dto(deserializer);
     var var_chats = sse_decode_list_chat_dto(deserializer);
+    var var_oldest = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_next = sse_decode_opt_String(deserializer);
-    return SearchPageDto(files: var_files, chats: var_chats, next: var_next);
+    return SearchPageDto(
+      files: var_files,
+      chats: var_chats,
+      oldest: var_oldest,
+      next: var_next,
+    );
   }
 
   @protected
@@ -4876,6 +4883,7 @@ class TelegramRustLibApiImpl extends TelegramRustLibApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_file_dto(self.files, serializer);
     sse_encode_list_chat_dto(self.chats, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.oldest, serializer);
     sse_encode_opt_String(self.next, serializer);
   }
 
@@ -5207,12 +5215,12 @@ class BridgeClientImpl extends RustOpaque implements BridgeClient {
   Future<SignInStepDto> resendCode() => TelegramRustLib.instance.api
       .crateApiClientBridgeClientResendCode(that: this);
 
-  Future<SearchPageDto> searchFiles({
+  Future<SearchPageDto> searchAll({
     required String query,
     required FilterDto filter,
     String? token,
     required int limit,
-  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientSearchFiles(
+  }) => TelegramRustLib.instance.api.crateApiClientBridgeClientSearchAll(
     that: this,
     query: query,
     filter: filter,

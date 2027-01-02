@@ -137,6 +137,7 @@ fn filter_of(filter: TgFilter) -> tl::enums::MessagesFilter {
 pub(super) struct Messages {
     pub messages: Vec<tl::enums::Message>,
     pub chats: Vec<tl::enums::Chat>,
+    pub users: Vec<tl::enums::User>,
     pub count: i32,
     pub inexact: bool,
 }
@@ -150,21 +151,33 @@ pub(super) fn opened(answer: tl::enums::messages::Messages) -> Result<Messages, 
             inexact: false,
             messages: m.messages,
             chats: m.chats,
+            users: m.users,
         },
         M::Slice(m) => Messages {
             count: m.count,
             inexact: m.inexact,
             messages: m.messages,
             chats: m.chats,
+            users: m.users,
         },
         M::ChannelMessages(m) => Messages {
             count: m.count,
             inexact: m.inexact,
             messages: m.messages,
             chats: m.chats,
+            users: m.users,
         },
         M::NotModified(_) => return Err(TgError::Protocol),
     })
+}
+
+/// The chat, id and date of a message that is still there.
+fn head(message: &tl::enums::Message) -> Option<(&tl::enums::Peer, i32, i32)> {
+    match message {
+        tl::enums::Message::Message(m) => Some((&m.peer_id, m.id, m.date)),
+        tl::enums::Message::Service(m) => Some((&m.peer_id, m.id, m.date)),
+        tl::enums::Message::Empty(_) => None,
+    }
 }
 
 pub(super) fn id_of(message: &tl::enums::Message) -> i32 {
@@ -173,6 +186,32 @@ pub(super) fn id_of(message: &tl::enums::Message) -> i32 {
         tl::enums::Message::Message(m) => m.id,
         tl::enums::Message::Service(m) => m.id,
     }
+}
+
+fn restricted(users: &[tl::enums::User]) -> bool {
+    users
+        .iter()
+        .any(|u| matches!(u, tl::enums::User::User(u) if u.restriction_reason.is_some()))
+}
+
+/// [`convert::facts`], and the restriction of a person or bot, which only the
+/// users of an answer tell of. Our own closes nothing of Saved Messages.
+fn facts_of(
+    rules: &Rules,
+    chats: &[tl::enums::Chat],
+    users: &[tl::enums::User],
+    chat: ChatId,
+) -> Facts {
+    let mut facts = convert::facts(rules, chats, chat);
+    if chat.kind == ChatKind::User {
+        facts.restriction = users.iter().find_map(|user| match user {
+            tl::enums::User::User(u) if u.id == chat.id && !u.is_self => {
+                rules.restriction(&u.restriction_reason)
+            }
+            _ => None,
+        });
+    }
+    facts
 }
 
 impl Client {
@@ -218,21 +257,25 @@ impl Client {
         Ok(rules.clone())
     }
 
-    /// What names `chat` in a request. An account needs the hash of a channel.
+    /// What names `chat` in a request. An account needs the hash of a channel
+    /// and of anyone but itself; `meet` first, which asks who it is.
     pub(super) fn peer(&self, chat: ChatId) -> Result<tl::enums::InputPeer, Failure> {
         let account = self.is_account();
         if account && locked(&self.forbidden).contains(&chat) {
             return Err(Failure::of(FailureKind::NotFound));
         }
         Ok(match chat.kind {
-            ChatKind::User => {
-                // The only private chat read by this way is the account's own; the
-                // chat with a bot has its own, in `bot_chat`.
-                if account && locked(&self.me).is_some_and(|me| me != chat.id) {
-                    return Err(Failure::of(FailureKind::NotFound));
+            ChatKind::User => match (*locked(&self.me), self.hash(chat)) {
+                // The chat with a bot has its own way, in `bot_chat`.
+                _ if !account => tl::enums::InputPeer::PeerSelf,
+                (Some(me), _) if me == chat.id => tl::enums::InputPeer::PeerSelf,
+                (_, Some(access_hash)) => tl::types::InputPeerUser {
+                    user_id: chat.id,
+                    access_hash,
                 }
-                tl::enums::InputPeer::PeerSelf
-            }
+                .into(),
+                _ => return Err(Failure::of(FailureKind::ChatUnknown)),
+            },
             ChatKind::Group => tl::types::InputPeerChat { chat_id: chat.id }.into(),
             ChatKind::Channel => tl::types::InputPeerChannel {
                 channel_id: chat.id,
@@ -259,7 +302,9 @@ impl Client {
         Err(Failure::of(FailureKind::NotFound))
     }
 
-    /// One page of the chats of the account; private chats are left out.
+    /// One page of the chats of the account, private chats with people and bots
+    /// included (`ChatKind::User`): the caller picks what it shows. Saved
+    /// Messages is not among them.
     pub async fn chats(&self, token: Option<&str>) -> Result<TgChatPage, Failure> {
         self.run(async {
             let cursor = match token {
@@ -272,7 +317,7 @@ impl Client {
             let request = cursor.request();
             let page = dialogs(&mut Paced::new(self, Duration::ZERO), &request).await?;
             let rules = self
-                .rules(convert::has_restriction(&page.chats, &[]))
+                .rules(restricted(&page.users) || convert::has_restriction(&page.chats, &[]))
                 .await?;
             // A group we were put out of answers a question about it alone with
             // an error, so only the list tells of it. One we are back in is
@@ -296,36 +341,30 @@ impl Client {
                     continue;
                 }
                 new = true;
-                let found = place(
-                    &dialog.peer,
-                    &page.chats,
-                    dialog.top_message,
-                    &mut Skipped::default(),
-                );
-                // A basic group that moved on would show twice.
-                let Some(found) = found.filter(|found| !found.migrated) else {
+                let id = convert::chat_id(&dialog.peer);
+                if id.kind == ChatKind::User {
+                    let own = |u: &tl::enums::User| matches!(u, tl::enums::User::User(u) if u.id == id.id && u.is_self);
+                    if page.users.iter().any(own) {
+                        continue;
+                    }
+                } else {
+                    let found = place(
+                        &dialog.peer,
+                        &page.chats,
+                        dialog.top_message,
+                        &mut Skipped::default(),
+                    );
+                    // A basic group that moved on would show twice.
+                    if !found.is_some_and(|found| !found.migrated) {
+                        continue;
+                    }
+                }
+                let found = self.found_chat(&rules, id, &page.chats, &page.users);
+                // Nothing opens a person without a hash.
+                let Some(chat) = found.filter(|c| id.kind != ChatKind::User || c.access_hash != 0)
+                else {
                     continue;
                 };
-                let id = convert::chat_id(&dialog.peer);
-                let chat = page.chats.iter().find_map(|chat| match chat {
-                    tl::enums::Chat::Channel(c)
-                        if id.kind == ChatKind::Channel && c.id == id.id =>
-                    {
-                        Some(convert::channel(&rules, c))
-                    }
-                    _ => None,
-                });
-                let chat = chat.unwrap_or(super::types::TgChat {
-                    id,
-                    title: found.title,
-                    forum: false,
-                    access_hash: 0,
-                    restriction: None,
-                    supergroup: false,
-                });
-                if id.kind == ChatKind::Channel {
-                    self.remember([(id, chat.access_hash)]);
-                }
                 let mut forbidden = locked(&self.forbidden);
                 if chat.restriction.is_some() {
                     forbidden.insert(id);
@@ -407,16 +446,17 @@ impl Client {
             }
             let mut peers = Vec::new();
             for &chat in chats {
+                self.meet(chat).await?;
                 let peer = self.peer(chat)?;
                 peers.push(tl::types::InputDialogPeer { peer }.into());
             }
             let request = f::messages::GetPeerDialogs { peers };
             let tl::enums::messages::PeerDialogs::Dialogs(found) = self.invoke(&request).await?;
             let rules = self
-                .rules(convert::has_restriction(&found.chats, &[]))
+                .rules(restricted(&found.users) || convert::has_restriction(&found.chats, &[]))
                 .await?;
             for &chat in chats {
-                self.check(chat, &convert::facts(&rules, &found.chats, chat))?;
+                self.check(chat, &facts_of(&rules, &found.chats, &found.users, chat))?;
             }
             Ok(found
                 .dialogs
@@ -448,6 +488,7 @@ impl Client {
         query: &str,
     ) -> Result<TgFilterPage, Failure> {
         self.run(async {
+            self.meet(chat).await?;
             let request = f::messages::Search {
                 peer: self.peer(chat)?,
                 q: query.to_owned(),
@@ -471,9 +512,12 @@ impl Client {
                 return Err(TgError::Protocol.into());
             }
             let rules = self
-                .rules(convert::has_restriction(&found.chats, &found.messages))
+                .rules(
+                    restricted(&found.users)
+                        || convert::has_restriction(&found.chats, &found.messages),
+                )
                 .await?;
-            let facts = convert::facts(&rules, &found.chats, chat);
+            let facts = facts_of(&rules, &found.chats, &found.users, chat);
             self.check(chat, &facts)?;
             Ok(TgFilterPage {
                 ids: found.messages.iter().map(id_of).collect(),
@@ -495,8 +539,9 @@ impl Client {
 
     /// One `messages.searchGlobal`: the files of every chat of the account that
     /// Telegram finds by `query`, private chats included. A chat forbidden on
-    /// this platform is left out, with its files.
-    pub async fn search_files(
+    /// this platform is left out, with its files, as is a group we left or that
+    /// moved on, and the direct messages of a channel.
+    pub async fn search_all(
         &self,
         query: &str,
         filter: TgFilter,
@@ -532,11 +577,8 @@ impl Client {
                 M::Slice(m) => (m.messages, m.chats, m.users, false, m.next_rate),
                 M::ChannelMessages(_) | M::NotModified(_) => return Err(TgError::Protocol.into()),
             };
-            let restricted_user = users
-                .iter()
-                .any(|u| matches!(u, tl::enums::User::User(u) if u.restriction_reason.is_some()));
             let rules = self
-                .rules(restricted_user || convert::has_restriction(&chats, &messages))
+                .rules(restricted(&users) || convert::has_restriction(&chats, &messages))
                 .await?;
 
             // Each chat of the results once; `None`: nothing of it is told.
@@ -549,11 +591,16 @@ impl Client {
                 };
                 let id = convert::chat_id(&m.peer_id);
                 let facts = seen.entry(id).or_insert_with(|| {
-                    let chat = self.found_chat(&rules, id, &chats, &users)?;
-                    let mut facts = convert::facts(&rules, &chats, id);
-                    if id.kind == ChatKind::User {
-                        facts.restriction.clone_from(&chat.restriction);
+                    if id.kind != ChatKind::User {
+                        let mut skipped = Skipped::default();
+                        let found = place(&m.peer_id, &chats, 0, &mut skipped);
+                        // A `min` channel is one we are in.
+                        if !found.map_or(skipped.min > 0, |found| !found.migrated) {
+                            return None;
+                        }
                     }
+                    let chat = self.found_chat(&rules, id, &chats, &users)?;
+                    let facts = facts_of(&rules, &chats, &users, id);
                     if self.check(id, &facts).is_err() || locked(&self.forbidden).contains(&id) {
                         return None;
                     }
@@ -565,21 +612,23 @@ impl Client {
                 }
             }
 
+            // Of every message, those that gave nothing too.
+            let oldest = messages
+                .iter()
+                .filter_map(head)
+                .map(|(_, _, date)| date)
+                .min();
             let next = if whole || messages.is_empty() {
                 None
             } else {
-                let last = messages.iter().rev().find_map(|message| match message {
-                    tl::enums::Message::Message(m) => Some((&m.peer_id, m.id, m.date)),
-                    tl::enums::Message::Service(m) => Some((&m.peer_id, m.id, m.date)),
-                    tl::enums::Message::Empty(_) => None,
-                });
+                let last = messages.iter().rev().find_map(head);
                 let (peer, id, date) = last.ok_or(TgError::Protocol)?;
                 let chat = convert::chat_id(peer);
-                // A `min` channel is named by the hash kept from before.
-                let peer = offset_peer(peer, &chats, &users)
-                    .as_ref()
-                    .and_then(named)
-                    .or_else(|| Some((2, chat.id, self.hash(chat)?)))
+                // A hash kept from before goes first: a `min` one opens nothing.
+                let peer = self
+                    .hash(chat)
+                    .map(|hash| (crate::chats::key(peer).0, chat.id, hash))
+                    .or_else(|| offset_peer(peer, &chats, &users).as_ref().and_then(named))
                     .ok_or(TgError::Protocol)?;
                 let rate = rate.unwrap_or(date);
                 let (listing, page) = match &cursor {
@@ -603,6 +652,7 @@ impl Client {
             Ok(TgSearchPage {
                 files,
                 chats: told,
+                oldest,
                 next,
             })
         })
@@ -629,11 +679,16 @@ impl Client {
         };
         match id.kind {
             ChatKind::User => users.iter().find_map(|user| match user {
-                tl::enums::User::User(u) if u.id == id.id => Some(plain(
-                    convert::user(u.clone()).name,
-                    u.access_hash.filter(|_| !u.min).unwrap_or(0),
-                    rules.restriction(&u.restriction_reason),
-                )),
+                tl::enums::User::User(u) if u.id == id.id => {
+                    if let Some(hash) = u.access_hash.filter(|_| !u.min) {
+                        self.remember([(id, hash)]);
+                    }
+                    Some(plain(
+                        convert::user(u.clone()).name,
+                        self.hash(id).unwrap_or(0),
+                        rules.restriction(&u.restriction_reason),
+                    ))
+                }
                 _ => None,
             }),
             ChatKind::Group => chats.iter().find_map(|chat| match chat {
@@ -658,6 +713,7 @@ impl Client {
     /// The documents among the newest 100 messages of `chat` up to `message`.
     pub async fn files_before(&self, chat: ChatId, message: i32) -> Result<Vec<TgFile>, Failure> {
         self.run(async {
+            self.meet(chat).await?;
             let request = f::messages::GetHistory {
                 peer: self.peer(chat)?,
                 // Messages older than this one.
@@ -671,9 +727,12 @@ impl Client {
             };
             let found = opened(self.invoke(&request).await?)?;
             let rules = self
-                .rules(convert::has_restriction(&found.chats, &found.messages))
+                .rules(
+                    restricted(&found.users)
+                        || convert::has_restriction(&found.chats, &found.messages),
+                )
                 .await?;
-            let facts = convert::facts(&rules, &found.chats, chat);
+            let facts = facts_of(&rules, &found.chats, &found.users, chat);
             self.check(chat, &facts)?;
             Ok(found
                 .messages
@@ -719,9 +778,12 @@ impl Client {
         self.run(async {
             let found = self.by_ids(chat, &[message]).await?;
             let rules = self
-                .rules(convert::has_restriction(&found.chats, &found.messages))
+                .rules(
+                    restricted(&found.users)
+                        || convert::has_restriction(&found.chats, &found.messages),
+                )
                 .await?;
-            let facts = convert::facts(&rules, &found.chats, chat);
+            let facts = facts_of(&rules, &found.chats, &found.users, chat);
             self.check(chat, &facts)?;
             // An answer that leaves the message out does not say it is gone.
             let answer = found.messages.iter().find(|m| id_of(m) == message);

@@ -117,6 +117,9 @@ pub struct TgSearchPage {
     pub files: Vec<TgFile>,
     /// The chat of every file, private chats included.
     pub chats: Vec<TgChat>,
+    /// Unix time of the oldest message of the page, one that gave no file too.
+    /// `None` on an empty page.
+    pub oldest: Option<i32>,
     /// `None` on the last page.
     pub next: Option<String>,
 }

@@ -476,6 +476,7 @@ impl From<core::TgFile> for FileDto {
 pub struct SearchPageDto {
     pub files: Vec<FileDto>,
     pub chats: Vec<ChatDto>,
+    pub oldest: Option<i32>,
     pub next: Option<String>,
 }
 
@@ -484,6 +485,7 @@ impl From<core::TgSearchPage> for SearchPageDto {
         Self {
             files: all(value.files),
             chats: all(value.chats),
+            oldest: value.oldest,
             next: value.next,
         }
     }

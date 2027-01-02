@@ -274,9 +274,14 @@ impl Client {
         .await
     }
 
-    /// The access hashes kept from an earlier connection.
+    /// The access hashes kept from an earlier connection. That of a person opens
+    /// their chat for reading, never for a message to them: see `bot_chat`.
     pub fn remember(&self, hashes: impl IntoIterator<Item = (ChatId, i64)>) {
-        locked(&self.hashes).extend(hashes);
+        // Zero is no hash of a person, and would hide a good one.
+        let kept = hashes
+            .into_iter()
+            .filter(|(chat, hash)| *hash != 0 || chat.kind != ChatKind::User);
+        locked(&self.hashes).extend(kept);
     }
 
     fn hash(&self, chat: ChatId) -> Option<i64> {

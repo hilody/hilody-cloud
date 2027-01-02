@@ -122,7 +122,7 @@ abstract class BridgeClient implements RustOpaqueInterface {
 
   Future<SignInStepDto> resendCode();
 
-  Future<SearchPageDto> searchFiles({
+  Future<SearchPageDto> searchAll({
     required String query,
     required FilterDto filter,
     String? token,
